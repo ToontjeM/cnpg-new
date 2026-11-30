@@ -1,2 +1,129 @@
-# cnpg-new
-CNPG demo with visual layer
+# CloudNativePG Studio
+
+An interactive, GUI-driven demo of **CloudNativePG on Kubernetes**, running entirely on a local **kind** cluster. It covers installing the operator, deploying and scaling a cluster, backups to S3 with **Barman Cloud**, point-in-time recovery, failover, fencing, hibernation, minor and major upgrades, and the experimental **Klio** backup server.
+
+It rebuilds the script-driven demo in `../cnpg` as a walk-through. Every step shows the exact command, lets you edit it, and runs it. A **Live cluster** panel next to the steps shows the nodes, pods, replication, WAL archive, backups and Klio at every moment, so the audience sees what Kubernetes does about each command.
+
+![The Cluster tab with the Live cluster panel](docs/screenshot.png)
+
+```
+./00-provision.sh      # kind + images + S3 + web UI (about 5 minutes the first time)
+open http://localhost:8090
+./99-deprovision.sh    # remove everything
+```
+
+## What you do
+
+| Tab | Teaches | Features |
+|---|---|---|
+| 00 Intro | The story, the architecture, environment checks | **Reset the demo** |
+| 01 Platform | Install the operator, the Barman Cloud plugin and an image catalog | `kubectl cnpg`, `ClusterImageCatalog`, CRDs |
+| 02 Cluster | A 3-instance cluster from one manifest | replicas, sync replication, services, NodePort, scale out and in, PgBouncer `Pooler`, metrics, a writer application |
+| 03 Backup | WAL archive plus base backups in S3 | `ObjectStore`, `Backup`, `ScheduledBackup`, recoverability window |
+| 04 Recovery | Restore and time travel | `bootstrap.recovery`, `recoveryTarget.targetTime` |
+| 05 Availability | Break it and watch it heal | failover (pod and volume deleted), switchover, rolling restart, fencing, hibernation |
+| 06 Upgrades | Three kinds of upgrade | minor update via the catalog, in-place major upgrade 16 to 17, operator upgrade |
+| 07 Klio | A backup server instead of a bucket | Klio operator, mTLS, shared server on a reserved node, dedup growth, PITR, RPO comparison against Barman, Tier 2 recovery with a DR server |
+
+The tab and step order follows the numbered scripts of `../cnpg`: install (01-05), status and data (06-07), backup (08-09), restore and PITR (12, 16-19), failover and scale (13-15), fencing and hibernation (30-33), upgrades (10-11, 41). Where a better way to show the same thing existed, it was used instead:
+
+| Original script | Here |
+|---|---|
+| `00_provision.sh`, MinIO in a side container | `00-provision.sh`: kind with 3 PostgreSQL nodes plus 1 reserved for Klio, RustFS (S3 with TLS) inside the cluster |
+| `01`-`04` plugin, operator, check, config files | tab 01, with the manifests visible in each step |
+| `05`, `05b`, `06` cluster and status | tab 02: one cluster, `kubectl cnpg status`, a live writer instead of `app.sh` |
+| `08`, `09`, `12`, `16`-`19` | tabs 03 and 04. PITR reads its target time from the data instead of a hand-edited `restore.yaml` |
+| `13`-`15`, `30`-`33` | tabs 02 and 05 |
+| `10`, `11`, `41` | tab 06 |
+| `20`-`24` (13 to 14 via import), EPAS, `dashboard_install.sh`, Grafana and Loki | not rebuilt. The in-place major upgrade replaces the import path. EPAS needs EDB image pull credentials. Metrics are shown from the exporter in step 2.10 |
+| the separate `../klio` scripts | tab 07, with the interesting parts of its acts 1 to 7 as steps |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  B["Browser<br/>localhost:8090"] --> S["Studio server<br/>(Python, on the host)"]
+  S -- "kubectl, kubectl proxy" --> K
+  subgraph K["kind cluster: cnpg-demo"]
+    direction LR
+    OP["cnpg-system<br/>CloudNativePG operator<br/>Barman Cloud plugin<br/>Klio operator"]
+    subgraph PGN["3 nodes (workload=postgres)"]
+      PM["pg-main<br/>3 instances + Barman sidecar"]
+      PK["pg-klio<br/>+ Klio sidecar"]
+      PB["pg-barman<br/>+ Barman sidecar"]
+    end
+    subgraph KN["1 node (workload=klio, tainted)"]
+      KS["Klio server<br/>tier 1: PVCs"]
+    end
+    S3[("RustFS S3 with TLS<br/>barman-bucket<br/>klio-bucket = tier 2")]
+  end
+  PM -- "WAL archive + base backups" --> S3
+  PB -- "WAL archive + base backups" --> S3
+  PK -- "WAL stream + base backups (mTLS)" --> KS
+  KS -- "async copy" --> S3
+```
+
+* **The UI** is a small Python server (standard library only) with a static front end. It runs on your machine, not in a container, because it drives `kubectl`, `helm` and `kind`. It listens on `127.0.0.1` only and rejects requests that do not come from `localhost` with its own header, because it executes the commands you see.
+* **The demo's kubeconfig** is private: `state/kubeconfig`, with `demo` as default namespace. Your own `~/.kube/config` is never touched. To use the same `kubectl` in a terminal: `export KUBECONFIG="$PWD/state/kubeconfig"`.
+* **Nothing about progress is stored.** A step is marked *done* when the cluster says so (a cluster is healthy, a backup is completed). Steps without a derived state show *ran* after a successful run in the current page session.
+
+### The UI
+
+* **Steps**: each card has the command in an editable box, **Run**, **Stop** and **Reset**. Output streams in as it arrives, with exit code and duration. Edit the command, run it again.
+* **Live cluster** (right, collapsible, **Expand** for full screen): cluster cards with phase, readiness, PostgreSQL version, current LSN, row count and recovery window. Below them the kind nodes with their pods: primary in gold, replicas in blue, not-ready pods pulsing orange, terminating pods in red, helper jobs dashed, volumes without a pod dashed. Animated lines show streaming replication (thicker when synchronous), WAL archive to S3 (turns red and thick during a base backup), the Klio stream and Tier 2 copy, restore reads, and application writes. A promoted replica flashes.
+* **SQL Console** (top bar): `psql` on any live instance, primary or replica, any database. `\dt` and friends work. The equivalent `kubectl exec` is shown under the output.
+* **Pills** in the top bar: kind, operator, Barman Cloud, Klio, cluster health.
+
+## Prerequisites
+
+* Docker (about 8 GB free for images, 6 GB RAM for the kind nodes), `kind`, `kubectl`, `helm`, `python3`, `openssl`, `age` (`brew install age`)
+* The `kubectl cnpg` plugin (step 1.2 shows how to install it)
+* Internet access: GitHub (operator and plugin manifests, the RustFS sample), `ghcr.io` (PostgreSQL, Klio and plugin images), Docker Hub (`amazon/aws-cli`)
+* Optional: `psql` on the host, for the "connect from your laptop" part of step 2.4
+
+Works natively on Apple Silicon and x86. No EDB subscription token is needed: this uses the community operator and images.
+
+## Demo flow (about 45 minutes, plus waiting)
+
+1. **Intro**: the story and the picture. Expand the Live cluster panel once so everybody knows what to look at.
+2. **Platform** (5 min): install the operator and the plugin live. Show the CRDs.
+3. **Cluster** (10 min): deploy `pg-main`, watch the primary and replicas appear. `kubectl cnpg status`. Load data and show the replicas hold the same rows. Start the writer. Scale to 4 and back to 3. Add a pooler.
+4. **Backup** (5 min): WAL archive, a backup (the red line in the panel), the bucket layout, the recovery window.
+5. **Recovery** (8 min): restore into a new cluster, then the PITR story: two orders, a `DELETE` without `WHERE`, travel back.
+6. **Availability** (8 min): kill the primary and its volume while the writer runs. Switchover, rolling restart, fence a replica, hibernate and wake.
+7. **Upgrades** (8 min): minor update (tags flip one pod at a time), then 16 to 17 in place.
+8. **Klio** (15 min, optional): install, certificates, server on the reserved node, two identical clusters, dedup growth, RPO comparison, Tier 2 recovery. Say that Klio is **experimental**.
+
+Some steps are destructive on purpose and marked in red. Use **Reset the demo** on the Intro tab to start over (about 2 minutes), or `./99-deprovision.sh && ./00-provision.sh`.
+
+## Files
+
+```
+00-provision.sh    kind, images, cert-manager, RustFS, Klio key, web UI
+99-deprovision.sh  delete kind and stop the UI
+config.env         versions, names, ports, demo credentials
+kind-config.yaml   1 control plane, 3 postgres nodes, 1 tainted Klio node
+manifests/         what provisioning applies (bucket creation job)
+app/server.py      the server: runs commands, polls the cluster, SQL console
+app/content.py     tabs 1-4: the narrative and the command of every step
+app/content_more.py  tabs 5-7
+app/reset.sh       what the Reset button runs
+app/static/        the front end (index.html, app.css, app.js, live.js)
+state/, keys/      generated, git-ignored (kubeconfig, UI log, Age key pair)
+```
+
+## Credentials (local kind only)
+
+| What | Value |
+|---|---|
+| S3 (RustFS) | `admin` / `admin` |
+| PostgreSQL `app` user | generated by the operator, in secret `pg-main-app` (step 2.4 prints it) |
+| PostgreSQL from the host | `localhost:15432` (NodePort 30432 of the first worker) |
+
+## Troubleshooting
+
+* **The UI says "kind cluster unreachable"**: `./00-provision.sh` creates `state/kubeconfig`. Re-run it, it is safe to repeat.
+* **A restore waits and its job pod errors with "WAL not found"**: the base backup is only restorable once the WAL segment that ends it is archived. Steps 3.2 and 4.1 close the segment and wait for it. If you restore by hand right after a backup, do the same: `select pg_switch_wal()` and wait for `pg_stat_archiver`.
+* **Backups from a replica take 5 minutes** on a quiet cluster: they wait for `archive_timeout`. The steps use `target: primary`.
+* **Klio is experimental** (v0.0.20 here). It is pinned in `config.env`.
+* The UI log is `state/ui.log`.

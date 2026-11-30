@@ -1,0 +1,22 @@
+# 1 control plane, 3 nodes for PostgreSQL (one instance of a 3-node cluster per node), 1 node reserved for Klio (tainted).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker
+    labels: { workload: postgres, topology.kubernetes.io/zone: zone-a }
+    extraPortMappings:
+      - { containerPort: 30432, hostPort: 15432, listenAddress: "127.0.0.1" }
+  - role: worker
+    labels: { workload: postgres, topology.kubernetes.io/zone: zone-b }
+  - role: worker
+    labels: { workload: postgres, topology.kubernetes.io/zone: zone-c }
+  - role: worker
+    labels: { workload: klio }
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          taints:
+            - key: node-role.kubernetes.io/klio
+              effect: NoSchedule

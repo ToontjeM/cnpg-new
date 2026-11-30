@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CloudNativePG Studio</title>
+<link rel="icon" href="icons/platform.svg">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-row">
+    <div class="brand">
+      <img src="edb_postgres_ai_darkmode.png" alt="EDB Postgres AI">
+      <span class="sep" aria-hidden="true"></span>
+      <span class="name">CloudNativePG Studio</span>
+    </div>
+    <div class="top-right">
+      <div class="pills" id="pills" aria-label="Environment status"></div>
+      <button class="sql-open" id="live-toggle" type="button" aria-pressed="true">◧ Live cluster</button>
+      <button class="sql-open" id="sql-open" type="button" aria-haspopup="dialog">&gt;_ SQL Console</button>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Demo sections"></nav>
+</header>
+<div class="layout" id="layout">
+  <main id="main" tabindex="-1"></main>
+  <aside class="live" id="live" aria-label="Live cluster"></aside>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="util.js"></script>
+<script src="live.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

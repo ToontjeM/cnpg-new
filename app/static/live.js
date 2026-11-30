@@ -1,0 +1,249 @@
+/* Live cluster panel: one graph per PostgreSQL cluster (services, pods, replication, WAL archive, backups, Klio),
+   redrawn from /api/state every ~1.2 s. Pods are keyed SVG groups that slide and fade, arrows are only replaced when they change,
+   so CSS animations never restart. */
+const Live = (() => {
+  const COAL = "#28495a", SLATE = "#567f8d", MIST = "#a8c2ca", FROST = "#e8f2f5", GOLD = "#e7c568", CORAL = "#e96f4c", GREEN = "#05825f", TEAL = "#1d9a9a", BLUE = "#2f7fd0", WARM = "#fbf3e1", PINK = "#fbeeea";
+  const NS = "http://www.w3.org/2000/svg", W = 760, BAND = 372;
+  let root, head, ctrl, ctrlPods, svg, bks, legend, gStatic, gArrows, gPods;
+  const prev = { role: {}, lsn: {}, busy: {}, sig: {} }, pods = {}, podEls = new Map(), chipEls = new Map();
+  let state = null;
+
+  const svgEl = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+  function mount(el) {
+    root = el;
+    head = h("div", { class: "lhead" }, h("span", { class: "dot" }), h("span", {}, "Live cluster graph"), h("span", { class: "grow" }),
+      h("button", { type: "button", id: "live-full", onclick: toggleFull }, "Expand"));
+    ctrlPods = h("div", { style: "display:contents" });
+    ctrl = h("div", { class: "ctrl" }, h("span", { class: "nl" }, "Platform"), ctrlPods);
+    svg = svgEl("svg", { viewBox: `0 0 ${W} ${BAND}`, class: "graph", role: "img", "aria-label": "Live graph of the PostgreSQL clusters" });
+    const d = svgEl("defs");
+    d.innerHTML = [COAL, SLATE, GOLD, CORAL, GREEN, TEAL, BLUE, "#b8921f"].map((c) => `<marker id="ah-${c.slice(1)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join("");
+    svg.append(d);
+    gStatic = svgEl("g"); gArrows = svgEl("g"); gPods = svgEl("g");
+    svg.append(gStatic, gArrows, gPods);
+    bks = h("div", { class: "bks" });
+    legend = h("div", { class: "legendrow", html:
+      `<span><i style="border-color:${BLUE}"></i>replication</span><span><i style="border-color:#b8921f"></i>WAL archive</span>` +
+      `<span><i style="border-color:${CORAL}"></i>base backup</span><span><i style="border-color:${TEAL}"></i>Klio stream / tier 2</span>` +
+      `<span><i style="border-color:${GREEN}"></i>application writes</span>` });
+    root.append(head, h("div", { class: "lbody" }, ctrl, svg, h("div", { class: "lsec" }, "Backups"), bks, legend));
+  }
+
+  function toggleFull() {
+    const full = root.classList.toggle("full");
+    document.body.classList.toggle("live-full", full);
+    $("#live-full").textContent = full ? "Close" : "Expand";
+  }
+
+  /* ── building blocks ── */
+  const arrow = (d, color, flow, w = 1.8, dash) =>
+    `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" ${flow ? 'class="gflow"' : dash ? `stroke-dasharray="${dash}"` : ""} marker-end="url(#ah-${color.slice(1)})"/>`;
+  const pill = (x, y, w, label, active, color = COAL) =>
+    `<rect x="${x}" y="${y}" width="${w}" height="24" rx="12" fill="${active ? "#fff" : FROST}" stroke="${active ? color : MIST}" stroke-width="1.4"/>` +
+    `<text x="${x + w / 2}" y="${y + 16}" text-anchor="middle" font-size="11" font-weight="500" fill="${active ? color : SLATE}">${esc(label)}</text>`;
+  const cylinder = (x, y, w, fill, stroke, dash) =>
+    `<path d="M${x} ${y + 11} v54 a${w / 2} 11 0 0 0 ${w} 0 v-54" fill="${fill}" stroke="${stroke}" stroke-width="1.6" ${dash ? 'stroke-dasharray="5 4"' : ""}/>` +
+    `<ellipse cx="${x + w / 2}" cy="${y + 11}" rx="${w / 2}" ry="11" fill="${dash ? "#fff" : FROST}" stroke="${stroke}" stroke-width="1.6"/>`;
+
+  const isFenced = (c, p) => c && (c.fenced.includes("*") || c.fenced.includes(p.name));
+  function podStyle(p, c) {
+    if (p.kind === "job") return { fill: WARM, stroke: GOLD, tx: COAL, dash: "5 4", tag: "JOB · " + (p.job || "").toUpperCase() };
+    if (p.deleting) return { fill: PINK, stroke: CORAL, tx: COAL, dash: "4 3", tag: "TERMINATING", op: 0.6 };
+    if (isFenced(c, p)) return { fill: PINK, stroke: CORAL, tx: COAL, dash: "6 3", tag: "FENCED" };
+    if (!p.ready) return { fill: WARM, stroke: GOLD, tx: COAL, dash: "5 4", tag: p.status === "Pending" ? "PENDING" : "STARTING", blink: true };
+    if (p.role === "primary") return { fill: COAL, stroke: COAL, tx: "#fff", tag: "PRIMARY", sub: "#cfe0e6" };
+    return { fill: FROST, stroke: MIST, tx: COAL, tag: "REPLICA" };
+  }
+
+  function podHtml(p, c, w, ht) {
+    const s = podStyle(p, c), sub = s.sub || SLATE, lines = [];
+    if (p.kind === "job") lines.push(p.phase === "Succeeded" ? "completed" : p.status || p.phase);
+    else {
+      lines.push(`PostgreSQL ${p.image}`);
+      const r = c && p.role === "replica" ? (c.repl || []).find((x) => x.app === p.name) : null;
+      if (p.ready && r) lines.push(`${r.sync && r.sync !== "async" ? "sync" : "async"} · lag ${r.lag >= 1048576 ? (r.lag / 1048576).toFixed(1) + " MiB" : r.lag >= 1024 ? Math.round(r.lag / 1024) + " KiB" : (r.lag | 0) + " B"}`);
+      else if (p.ready && p.role === "primary" && c && c.wal) lines.push(`LSN ${c.wal}`);
+      else if (!p.ready) lines.push(p.deleting ? "shutting down" : p.status || "starting");
+      if (p.restarts) lines.push(`${p.restarts} restart${p.restarts > 1 ? "s" : ""}`);
+    }
+    const dot = p.ready ? GREEN : p.deleting || s.stroke === CORAL ? CORAL : GOLD;
+    const node = (p.node || "").replace("cnpg-demo-", "") || "unscheduled";
+    const title = p.kind === "job" ? p.name.replace(/-[a-z0-9]{5}$/, "") : p.name;
+    return `<rect class="bg" width="${w}" height="${ht}" rx="9" fill="${s.fill}" stroke="${s.stroke}" stroke-width="1.6" ${s.dash ? `stroke-dasharray="${s.dash}"` : ""} ${s.op ? `opacity="${s.op}"` : ""}/>
+      <circle cx="14" cy="16" r="5" fill="${dot}" class="${s.blink ? "blink" : ""}"/>
+      <text x="26" y="20" font-size="${title.length > 16 ? 10.5 : 13}" font-weight="700" fill="${s.tx}">${esc(title)}</text>
+      <text x="12" y="40" font-size="10" font-weight="700" letter-spacing=".1em" fill="${s.tx === "#fff" ? GOLD : s.stroke === CORAL ? CORAL : SLATE}">${esc(s.tag)}</text>
+      ${lines.map((l, i) => `<text x="12" y="${58 + i * 15}" font-size="11.5" fill="${sub}">${esc(l)}</text>`).join("")}
+      <text x="${w - 10}" y="${ht - 8}" text-anchor="end" font-size="9.5" fill="${sub}">${esc(node)}</text>
+      <g transform="translate(12,${ht - 18})"><rect width="11" height="8" rx="2" fill="none" stroke="${sub}" stroke-width="1.1"/><text x="16" y="7.5" font-size="9.5" fill="${sub}">${p.kind === "job" ? "helper job" : "PVC data + WAL"}</text></g>`;
+  }
+
+  function showJob(p, st) {
+    if (["Pending", "Running"].includes(p.phase)) return true;
+    const mine = st.pods.filter((q) => q.kind === "job" && q.cluster === p.cluster && q.job === p.job);
+    const newest = mine.reduce((a, b) => (a.created > b.created ? a : b));
+    return newest === p && Date.now() - new Date(p.created) < 120000;
+  }
+
+  /* ── one cluster band ── */
+  function drawCluster(c, ci, st, S, A, wanted) {
+    const y0 = ci * BAND + 8;
+    const members = st.pods.filter((p) => p.cluster === c.name && p.ns === c.ns && (p.kind === "pg" || p.kind === "job") && (p.kind !== "job" || showJob(p, st)));
+    members.sort((a, b) => (a.kind === "job") - (b.kind === "job") || a.name.localeCompare(b.name));
+    const items = c.hibernated && !members.length ? st.pvcs.filter((v) => v.cluster === c.name).map((v) => ({ ghost: v })) : members.slice(0, 6);
+    const n = Math.max(items.length, 1), cx0 = 10, cw = 540, gap = 12, ph = 120, py = y0 + 96;
+    const pw = Math.min(170, (cw - 24 - (n - 1) * gap) / n);
+    const sx = cx0 + 12 + (cw - 24 - (n * pw + (n - 1) * gap)) / 2;
+    const cxOf = (i) => sx + i * (pw + gap) + pw / 2, yb = py + ph;
+    const healthy = /healthy/i.test(c.phase);
+    const col = c.hibernated ? SLATE : healthy ? GREEN : /fail|error/i.test(c.phase + c.reason) ? CORAL : "#b8921f";
+    S.push(`<rect x="${cx0}" y="${y0 + 44}" width="${cw}" height="${ph + 100}" rx="12" fill="none" stroke="${MIST}" stroke-dasharray="6 5"/>
+      <text x="${cx0 + 14}" y="${y0 + 63}" font-size="10" font-weight="700" letter-spacing=".12em" fill="${SLATE}">CLUSTER ${esc(c.name.toUpperCase())}${c.bootstrap === "recovery" ? " · RECOVERED" : ""}</text>
+      <text x="${cx0 + cw - 14}" y="${y0 + 63}" text-anchor="end" font-size="11" font-weight="500" fill="${col}">${esc(c.hibernated ? "hibernated" : c.phase || "creating…")}${c.target && c.primary && c.target !== c.primary ? ` · switching to ${esc(c.target)}` : ""}</text>`);
+    // services
+    const real = members.filter((p) => p.kind === "pg"), idx = {};
+    items.forEach((p, i) => { if (p.name) idx[p.name] = i; });
+    const prim = real.find((p) => p.role === "primary" && p.ready && !p.deleting && !isFenced(c, p));
+    const reps = real.filter((p) => p.role === "replica" && p.ready && !p.deleting && !isFenced(c, p));
+    [["rw", prim], ["ro", reps.length], ["r", prim || reps.length]].forEach(([s, active], i) => S.push(pill(150 + i * 130, y0 + 4, 116, `${c.name}-${s}`, !!active)));
+    if (prim && idx[prim.name] != null) A.push(arrow(`M208 ${y0 + 28} L${cxOf(idx[prim.name])} ${py - 1}`, COAL, false, 1.8));
+    reps.forEach((r) => { if (idx[r.name] != null) A.push(arrow(`M338 ${y0 + 28} L${cxOf(idx[r.name])} ${py - 1}`, SLATE, false, 1.3)); });
+    // the writer and the pooler in front of the services (only the main cluster has them)
+    const app = st.pods.find((p) => p.kind === "app" && p.ready && c.name === "pg-main");
+    if (app) { S.push(pill(10, y0 + 4, 104, "app-writer", true, GREEN)); A.push(arrow(`M114 ${y0 + 16} L148 ${y0 + 16}`, GREEN, true, 1.8)); }
+    const pooler = st.poolers.find((x) => x.cluster === c.name), poolPods = pooler ? st.pods.filter((p) => p.kind === "pooler" && p.cluster === pooler.name && p.ready) : [];
+    if (pooler) {
+      S.push(pill(560, y0 + 4, 130, pooler.name + ` ×${poolPods.length}`, poolPods.length > 0, TEAL));
+      if (poolPods.length && prim && idx[prim.name] != null) A.push(arrow(`M625 ${y0 + 28} Q625 ${y0 + 70} ${cxOf(idx[prim.name]) + 22} ${py - 1}`, TEAL, true, 1.4));
+    }
+    // replication curves
+    if (prim && idx[prim.name] != null) {
+      const px = cxOf(idx[prim.name]);
+      real.filter((p) => p.role === "replica").forEach((r, k) => {
+        if (idx[r.name] == null) return;
+        const rx = cxOf(idx[r.name]), flow = r.ready && !r.deleting, info = (c.repl || []).find((x) => x.app === r.name);
+        const sync = info && info.sync && info.sync !== "async", dep = 24 + 12 * k;
+        A.push(arrow(`M${px + (rx > px ? 14 : -14)} ${yb} Q${(px + rx) / 2} ${yb + dep * 1.8} ${rx + (rx > px ? -8 : 8)} ${yb + 2}`, flow ? (info && info.lag > 1048576 ? "#b8921f" : BLUE) : CORAL, flow, sync ? 2.8 : 1.8, flow ? null : "3 3"));
+      });
+    }
+    // storage target
+    const stor = st.storage || {}, run = st.backups.some((b) => b.cluster === c.name && /running|started|pending/.test(b.phase));
+    const sx0 = 590, sy = y0 + 70;
+    if (c.method === "barman") {
+      const sz = stor.barman != null ? fmtKB(stor.barman) : "";
+      S.push(`${cylinder(sx0, sy, 140, "#fff", COAL)}
+        <text x="${sx0 + 70}" y="${sy + 42}" text-anchor="middle" font-size="12" font-weight="700" fill="${COAL}">S3 object store</text>
+        <text x="${sx0 + 70}" y="${sy + 58}" text-anchor="middle" font-size="10" fill="${SLATE}">barman-bucket${sz ? " · " + sz : ""}</text>
+        <text x="${sx0 + 70}" y="${sy + 94}" text-anchor="middle" font-size="10" font-weight="700" letter-spacing=".08em" fill="${SLATE}">${run ? "BASE BACKUP …" : c.arch && c.arch.failed && !c.arch.ok ? "ARCHIVING FAILED" : "WAL ARCHIVE ✓"}</text>
+        ${c.firstRecov ? `<text x="${sx0 + 70}" y="${sy + 109}" text-anchor="middle" font-size="9.5" fill="${SLATE}">recover from ${esc(shortTime(c.firstRecov))}</text>` : ""}`);
+      if (prim && idx[prim.name] != null) {
+        const px = cxOf(idx[prim.name]);
+        A.push(arrow(`M${px} ${yb} L${px} ${yb + 44} L${sx0 - 22} ${yb + 44} L${sx0 - 22} ${sy + 40} L${sx0 - 2} ${sy + 40}`, run ? CORAL : "#b8921f", true, run ? 3.4 : 2));
+      }
+    } else if (c.method === "klio") {
+      const kp = st.pods.find((p) => p.kind === "klio" && !p.deleting);
+      const kn = kp ? (kp.node || "").replace("cnpg-demo-", "") : "";
+      S.push(`<rect x="${sx0 - 6}" y="${y0 + 52}" width="156" height="82" rx="9" fill="${kp ? WARM : FROST}" stroke="${kp ? GOLD : MIST}" stroke-width="1.6" ${kp ? "" : 'stroke-dasharray="5 4"'}/>
+        <text x="${sx0 + 6}" y="${y0 + 72}" font-size="10" font-weight="700" letter-spacing=".1em" fill="${SLATE}">KLIO SERVER</text>
+        <text x="${sx0 + 6}" y="${y0 + 90}" font-size="12" font-weight="700" fill="${COAL}">${kp ? esc(kp.name.replace(/-[a-z0-9]{8,10}-[a-z0-9]{5}$/, "")) : "not deployed"}</text>
+        <text x="${sx0 + 6}" y="${y0 + 106}" font-size="10" fill="${SLATE}">tier 1 · ${esc(kn || "reserved node")}</text>
+        <text x="${sx0 + 6}" y="${y0 + 121}" font-size="10" fill="${SLATE}">${stor.klio_base != null ? `base ${fmtKB(stor.klio_base)} · wal ${fmtKB(stor.klio_wal)}` : ""}</text>
+        ${kp ? `<circle cx="${sx0 + 136}" cy="${y0 + 66}" r="5" fill="${kp.ready ? GREEN : GOLD}"/>` : ""}
+        ${cylinder(sx0 + 12, y0 + 186, 124, "#fff", COAL)}
+        <text x="${sx0 + 74}" y="${y0 + 226}" text-anchor="middle" font-size="11" font-weight="700" fill="${COAL}">Tier 2 · S3</text>
+        <text x="${sx0 + 74}" y="${y0 + 241}" text-anchor="middle" font-size="10" fill="${SLATE}">klio-bucket${stor.klio != null ? " · " + fmtKB(stor.klio) : ""}</text>`);
+      if (kp) A.push(arrow(`M${sx0 + 74} ${y0 + 134} L${sx0 + 74} ${y0 + 196}`, TEAL, true, 2));
+      if (prim && idx[prim.name] != null && kp) {
+        const px = cxOf(idx[prim.name]);
+        A.push(arrow(`M${px} ${yb} L${px} ${yb + 44} L${sx0 - 22} ${yb + 44} L${sx0 - 22} ${y0 + 100} L${sx0 - 7} ${y0 + 100}`, run ? CORAL : TEAL, true, run ? 3.4 : 2));
+      }
+    }
+    // a recovery reading from the object store
+    const rj = items.findIndex((p) => p.job === "full-recovery" && p.phase === "Running");
+    if (rj >= 0) A.push(arrow(`M${sx0 + 70} ${y0 + 190} L${sx0 + 70} ${yb + 90} L${cxOf(rj)} ${yb + 90} L${cxOf(rj)} ${yb + 2}`, TEAL, true, 2.2));
+    // pods
+    items.forEach((p, i) => {
+      const id = `p-${c.name}-${p.name || p.ghost.name}`; wanted.add(id);
+      const x = sx + i * (pw + gap);
+      let g = pods[id];
+      if (!g) {
+        g = svgEl("g", { class: "gpod" }); g.style.opacity = 0; g.style.transform = `translate(${x}px,${py}px)`;
+        gPods.append(g); pods[id] = g; requestAnimationFrame(() => requestAnimationFrame(() => (g.style.opacity = 1)));
+      }
+      g.style.transform = `translate(${x}px,${py}px)`;
+      const k = c.ns + "/" + p.name;
+      if (p.kind === "pg") {
+        if (prev.role[k] && prev.role[k] !== p.role && p.role === "primary") { g.classList.add("promoted"); setTimeout(() => g.classList.remove("promoted"), 1900); }
+        prev.role[k] = p.role;
+      }
+      g.classList.toggle("busy", !!prev.busy[k] && Date.now() - prev.busy[k] < 2500);
+      const html = p.ghost
+        ? `<rect width="${pw}" height="${ph}" rx="9" fill="${FROST}" stroke="${SLATE}" stroke-dasharray="3 4" stroke-width="1.4"/>
+           <text x="12" y="24" font-size="13" font-weight="700" fill="${SLATE}">${esc(p.ghost.name)}</text><text x="12" y="42" font-size="10" font-weight="700" letter-spacing=".1em" fill="${SLATE}">HIBERNATED</text>
+           <text x="12" y="62" font-size="11.5" fill="${SLATE}">PVC ${esc(p.ghost.size || "")} kept</text><text x="12" y="78" font-size="11.5" fill="${SLATE}">no compute · zzz</text>`
+        : podHtml(p, c, pw, ph);
+      if (g.dataset.h !== html) { g.innerHTML = html; g.dataset.h = html; }
+    });
+    const bits = [`${c.ready}/${c.instances} ready`];
+    if (c.ver) bits.push("PostgreSQL " + c.ver);
+    if (c.rows != null) bits.push(fmtN(c.rows) + " rows");
+    if (c.arch && c.method === "barman") bits.push(`archived ${c.arch.ok}` + (c.arch.failed ? ` (${c.arch.failed} failed)` : ""));
+    if (c.fenced.length) bits.push("fenced " + c.fenced.join(","));
+    S.push(`<text x="${cx0 + 14}" y="${y0 + 44 + ph + 116}" font-size="10.5" fill="${SLATE}">${esc(bits.join(" · "))}</text>`);
+  }
+
+  function updatePlatformPod(e, p) {
+    e.className = "pod operator" + (p.ready ? "" : " notready");
+    const nm = p.name.replace(/-[a-z0-9]{8,10}-[a-z0-9]{5}$/, "");
+    e.innerHTML = `<div class="pn" title="${esc(p.name)}"><span class="dotw"></span><span class="nm">${esc(nm)}</span></div>`;
+  }
+
+  /* ── main update ── */
+  function update(st) {
+    if (!root) return;
+    state = st;
+    head.classList.toggle("off", !st.connected);
+    if (!st.connected) { gStatic.innerHTML = `<text x="${W / 2}" y="60" text-anchor="middle" font-size="14" fill="${SLATE}">The kind cluster is not reachable. Run ./00-provision.sh, then reload.</text>`; gArrows.innerHTML = ""; prev.sig = {}; return; }
+
+    // platform strip
+    const plat = st.pods.filter((p) => p.kind === "operator" || p.kind === "s3");
+    const seen = new Set();
+    plat.forEach((p) => {
+      seen.add(p.name); let e = podEls.get(p.name);
+      if (!e) { e = h("div"); podEls.set(p.name, e); ctrlPods.append(e); }
+      updatePlatformPod(e, p);
+    });
+    for (const [k, e] of podEls) if (!seen.has(k)) { podEls.delete(k); e.remove(); }
+    ctrl.style.display = plat.length ? "" : "none";
+
+    // graph
+    const cl = st.clusters.slice().sort((a, b) => (a.bootstrap === "recovery") - (b.bootstrap === "recovery") || a.name.localeCompare(b.name));
+    const S = [], A = [], wanted = new Set();
+    for (const c of cl) {
+      const k = c.ns + "/" + c.name;
+      if (prev.lsn[k] !== undefined && lsnNum(c.wal) > lsnNum(prev.lsn[k]) && c.primary) prev.busy[c.ns + "/" + c.primary] = Date.now();
+      prev.lsn[k] = c.wal;
+    }
+    svg.setAttribute("viewBox", `0 0 ${W} ${Math.max(1, cl.length) * BAND}`);
+    if (!cl.length) S.push(`<text x="${W / 2}" y="90" text-anchor="middle" font-size="14" fill="${SLATE}">${st.ops.cnpg ? "No PostgreSQL cluster yet. Deploy one in the Cluster tab." : "Install the operator to begin."}</text>`);
+    cl.forEach((c, i) => drawCluster(c, i, st, S, A, wanted));
+    for (const id in pods) if (!wanted.has(id)) { const g = pods[id]; delete pods[id]; g.style.opacity = 0; setTimeout(() => g.remove(), 600); }
+    const sset = (el, key, html) => { if (prev.sig[key] !== html) { prev.sig[key] = html; el.innerHTML = html; } };
+    sset(gStatic, "s", S.join("")); sset(gArrows, "a", A.join(""));
+
+    // backups
+    const list = st.backups.slice(-10);
+    if (list.length) bks.querySelector(".lempty")?.remove();
+    const keep = new Set();
+    list.forEach((b) => {
+      const key = b.ns + "/" + b.name; keep.add(key);
+      let e = chipEls.get(key); if (!e) { e = h("span"); chipEls.set(key, e); bks.append(e); }
+      e.className = "bk-chip " + b.phase; e.innerHTML = `${esc(b.name)} <i>${esc(b.cluster)} · ${b.method.startsWith("klio") ? "klio" : "barman"} · ${esc(b.phase)}</i>`;
+    });
+    for (const [k, e] of chipEls) if (!keep.has(k)) { chipEls.delete(k); e.remove(); }
+    if (!list.length && !bks.querySelector(".lempty")) bks.append(h("span", { class: "lempty", style: "padding:0" }, "none yet"));
+  }
+
+  return { mount, update, toggleFull };
+})();
