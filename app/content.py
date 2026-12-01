@@ -117,14 +117,15 @@ NEEDS = {
 
 
 def _scale_rule(s):
-    """2.6 and 2.7 change the very state the generic rule looks at, and the Live cluster panel already shows their progress,
+    """2.2 is how you watch the cluster come up, so it may run at any time while the cluster exists (even while 2.1 is still busy).
+    2.6 and 2.7 change the very state the generic rule looks at, and the Live cluster panel already shows their progress,
     so they only need the cluster to exist: no warning while it is scaling, none once it has scaled."""
     if cl(s, "pg-main"):
         return []
     return [{"msg": "the cluster <code>pg-main</code> has not been deployed yet", "step": "2.1"}]
 
 
-STEP_RULES = {"2.6": _scale_rule, "2.7": _scale_rule}
+STEP_RULES = {"2.2": _scale_rule, "2.6": _scale_rule, "2.7": _scale_rule}
 
 
 def evaluate_blocked(state):
