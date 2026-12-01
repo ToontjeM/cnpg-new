@@ -113,7 +113,7 @@ const Live = (() => {
     // the writer and the pooler in front of the services (only the main cluster has them). The writer's arrow follows the host it
     // really connects to: through the pooler, or around it straight to -rw
     const app = st.pods.find((p) => p.kind === "app" && p.ready && c.name === "pg-main");
-    const pooler = st.poolers.find((x) => x.cluster === c.name), poolPods = pooler ? st.pods.filter((p) => p.kind === "pooler" && p.cluster === pooler.name && p.ready) : [];
+    const pooler = st.poolers.find((x) => x.cluster === c.name), poolPods = pooler ? st.pods.filter((p) => p.kind === "pooler" && p.pooler === pooler.name && p.ns === pooler.ns && p.ready) : [];
     const viaPool = !!(app && pooler && st.app && st.app.host === pooler.name);
     if (pooler) {
       S.push(pill(140, y0 + 4, 128, pooler.name + ` ${poolPods.length}/${pooler.instances} ready`, poolPods.length > 0, TEAL));

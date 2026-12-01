@@ -269,7 +269,7 @@ def build_state():
         else:
             lab_kind = ""
         pods.append({"ns": ns, "name": md["name"], "node": sp.get("nodeName", ""), "phase": st.get("phase", ""), "ready": ready, "deleting": deleting,
-                     "status": status, "kind": kind, "sub": lab_kind, "cluster": lab.get("cnpg.io/cluster") or lab.get("cnpg.io/poolerName") and lab.get("cnpg.io/poolerName") or "",
+                     "status": status, "kind": kind, "sub": lab_kind, "cluster": lab.get("cnpg.io/cluster", ""), "pooler": lab.get("cnpg.io/poolerName", ""),
                      "role": lab.get("cnpg.io/instanceRole", ""), "job": lab.get("cnpg.io/jobRole", ""), "image": tag_of(img),
                      "restarts": sum(c.get("restartCount", 0) for c in cs), "sidecars": sidecars,
                      "created": md.get("creationTimestamp", "")})

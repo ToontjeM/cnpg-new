@@ -296,14 +296,6 @@ function tabPage(t) {
   return page;
 }
 
-function jumpTo(stepId) {
-  const t = S.content.tabs.find((t) => t.steps.some((x) => x.id === stepId));
-  if (!t) return;
-  if (S.tab !== t.id) show(t.id);
-  const el = document.querySelector(`.step[data-id="${stepId}"]`);
-  if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); }
-}
-
 function stepCard(s) {
   const ta = h("textarea", { class: "cmd", spellcheck: "false", rows: Math.min(34, Math.max(2, s.cmd.split("\n").length + 1)), "aria-label": "command" });
   ta.value = s.cmd;
@@ -311,29 +303,17 @@ function stepCard(s) {
   const run = h("button", { class: "mini run" }, "Run");
   const stop = h("button", { class: "mini stop", style: "display:none" }, "Stop");
   const reset = h("button", { class: "mini", title: "restore the original command", onclick: () => { ta.value = s.cmd; } }, "Reset");
-  const why_not = h("div", { class: "blocked", style: "display:none", role: "status" });
   let jobId = 0, card;
-  // grey out Run while a prerequisite is missing, and say which one (each links to the step that provides it)
+  // a missing prerequisite is told by the Run button alone: greyed out, and the reasons on hover
   const gate = (list) => {
-    const key = JSON.stringify(list);
-    if (gate.key !== key) {
-      gate.key = key; why_not.innerHTML = "";
-      if (list.length) {
-        why_not.append(h("b", {}, "Can't run yet: "));
-        list.forEach((r, i) => {
-          why_not.append(i ? "; " : "", h("span", { html: r.msg }));
-          if (r.step) why_not.append(" (", h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); jumpTo(r.step); } }, "step " + r.step), ")");
-        });
-      }
-    }
-    why_not.style.display = list.length ? "" : "none";
-    card.classList.toggle("blocked", list.length > 0);
-    run.disabled = list.length > 0 || card.classList.contains("running");
-    run.title = list.length ? "Missing: " + list.map((r) => r.msg.replace(/<[^>]+>/g, "")).join("; ") : "";
+    const text = list.map((r) => r.msg.replace(/<[^>]+>/g, "") + (r.step ? ` (step ${r.step})` : "")).join("; ");
+    run.classList.toggle("blocked", list.length > 0);
+    run.setAttribute("aria-disabled", String(list.length > 0));
+    run.title = list.length ? "Can't run yet: " + text : "";
   };
 
   run.addEventListener("click", async () => {
-    if (run.disabled) return;
+    if (run.disabled || run.classList.contains("blocked")) return;
     run.disabled = true; stop.style.display = ""; card.classList.add("running");
     result.innerHTML = "";
     const bar = h("div", { class: "outbar" }, h("span", { class: "run" }, "running"), h("span", { class: "grow" }), h("span", { class: "t" }, "0s"));
@@ -369,7 +349,6 @@ function stepCard(s) {
     h("p", { class: "why", html: s.why }),
     h("div", { class: "sqlbox" },
       h("div", { class: "sqlbar" }, h("span", {}, "Command"), h("span", { class: "grow" }), reset, stop, run), ta),
-    why_not,
     result,
     s.note ? h("p", { class: "note", html: s.note }) : null);
 

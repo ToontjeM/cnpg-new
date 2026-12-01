@@ -116,6 +116,17 @@ NEEDS = {
 }
 
 
+def _scale_rule(s):
+    """2.6 and 2.7 change the very state the generic rule looks at, and the Live cluster panel already shows their progress,
+    so they only need the cluster to exist: no warning while it is scaling, none once it has scaled."""
+    if cl(s, "pg-main"):
+        return []
+    return [{"msg": "the cluster <code>pg-main</code> has not been deployed yet", "step": "2.1"}]
+
+
+STEP_RULES = {"2.6": _scale_rule, "2.7": _scale_rule}
+
+
 def evaluate_blocked(state):
     """{step id: [{"msg", "step"}]} for every step whose requirements are not met in the live state."""
     ok = {}
@@ -129,8 +140,16 @@ def evaluate_blocked(state):
         msg, step = msg(state) if callable(msg) else (msg, step)
         return {"msg": msg, "step": step}
 
-    return {sid: [why(k) for k in keys if not ok[k]]
-            for sid, keys in NEEDS.items() if not all(ok[k] for k in keys)}
+    out = {sid: [why(k) for k in keys if not ok[k]]
+           for sid, keys in NEEDS.items() if sid not in STEP_RULES and not all(ok[k] for k in keys)}
+    for sid, rule in STEP_RULES.items():
+        try:
+            why_not = rule(state)
+        except Exception:  # noqa: BLE001
+            why_not = []
+        if why_not:
+            out[sid] = why_not
+    return out
 
 
 # ───────────────────────────── shared snippets ─────────────────────────────
