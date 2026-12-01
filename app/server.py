@@ -303,6 +303,7 @@ def build_state():
              "catalog": sorted(names["catalogs"]), "storage": dict(STORAGE), "_names": names,
              "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": int(os.environ.get("RUSTFS_CONSOLE_PORT", "9001"))}}
     state["done"] = content.evaluate_done(state)
+    state["blocked"] = content.evaluate_blocked(state)
     return state
 
 

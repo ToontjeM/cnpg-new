@@ -371,3 +371,12 @@ svg.graph text { font-family: var(--sans); }
 .ctrl .pod { flex: none; padding: 3px 8px 3px 11px; }
 .ctrl .pod .pn { font-size: 11px; }
 .ctrl { margin-bottom: 8px; }
+
+/* a step whose prerequisites are missing: Run is greyed out and the reason is spelled out */
+.sqlbar .mini.run[disabled] { opacity: .35; cursor: not-allowed; }
+.sqlbar .mini.run[disabled]:hover { color: var(--mist); border-color: var(--slate); }
+.step.blocked { background: #f6f7f9; }
+.step.blocked .step-head h3 { color: var(--slate); }
+.step .blocked { margin: 10px 0 0; padding: 9px 12px; border-left: 3px solid var(--gold); background: color-mix(in srgb, var(--gold) 12%, #fff); border-radius: 0 8px 8px 0; font-size: 13px; line-height: 1.5; }
+.step .blocked a { color: inherit; font-weight: 700; }
+.step.flash { box-shadow: 0 0 0 3px var(--gold); transition: box-shadow .3s; }

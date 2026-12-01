@@ -66,6 +66,7 @@ function markSteps() {
     const id = e.dataset.id, derived = e.dataset.derived === "1";
     const d = derived ? S.state.done[id] : S.ran[id];
     e.classList.toggle("done", !!d);
+    if (e.gate) e.gate(S.state.connected ? (S.state.blocked || {})[id] || [] : [{ msg: "the kind cluster is not reachable. Run <code>./00-provision.sh</code>" }]);
     const l = $(".state span", e); if (l) l.textContent = d ? (derived ? "done" : "ran") : (derived ? "to do" : "");
   });
 }
@@ -287,6 +288,14 @@ function tabPage(t) {
   return page;
 }
 
+function jumpTo(stepId) {
+  const t = S.content.tabs.find((t) => t.steps.some((x) => x.id === stepId));
+  if (!t) return;
+  if (S.tab !== t.id) show(t.id);
+  const el = document.querySelector(`.step[data-id="${stepId}"]`);
+  if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); }
+}
+
 function stepCard(s) {
   const ta = h("textarea", { class: "cmd", spellcheck: "false", rows: Math.min(34, Math.max(2, s.cmd.split("\n").length + 1)), "aria-label": "command" });
   ta.value = s.cmd;
@@ -294,7 +303,26 @@ function stepCard(s) {
   const run = h("button", { class: "mini run" }, "Run");
   const stop = h("button", { class: "mini stop", style: "display:none" }, "Stop");
   const reset = h("button", { class: "mini", title: "restore the original command", onclick: () => { ta.value = s.cmd; } }, "Reset");
+  const why_not = h("div", { class: "blocked", style: "display:none", role: "status" });
   let jobId = 0, card;
+  // grey out Run while a prerequisite is missing, and say which one (each links to the step that provides it)
+  const gate = (list) => {
+    const key = JSON.stringify(list);
+    if (gate.key !== key) {
+      gate.key = key; why_not.innerHTML = "";
+      if (list.length) {
+        why_not.append(h("b", {}, "Can't run yet: "));
+        list.forEach((r, i) => {
+          why_not.append(i ? "; " : "", h("span", { html: r.msg }));
+          if (r.step) why_not.append(" (", h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); jumpTo(r.step); } }, "step " + r.step), ")");
+        });
+      }
+    }
+    why_not.style.display = list.length ? "" : "none";
+    card.classList.toggle("blocked", list.length > 0);
+    run.disabled = list.length > 0 || card.classList.contains("running");
+    run.title = list.length ? "Missing: " + list.map((r) => r.msg.replace(/<[^>]+>/g, "")).join("; ") : "";
+  };
 
   run.addEventListener("click", async () => {
     if (run.disabled) return;
@@ -333,6 +361,7 @@ function stepCard(s) {
     h("p", { class: "why", html: s.why }),
     h("div", { class: "sqlbox" },
       h("div", { class: "sqlbar" }, h("span", {}, "Command"), h("span", { class: "grow" }), reset, stop, run), ta),
+    why_not,
     result,
     s.note ? h("p", { class: "note", html: s.note }) : null);
 
@@ -340,6 +369,7 @@ function stepCard(s) {
     h("div", { class: "step-head" }, h("span", { class: "num" }, s.id), h("h3", {}, s.title),
       h("span", { class: "state" }, h("i"), h("span", {}, s.has_done ? "to do" : ""))),
     body);
+  card.gate = gate;
   return card;
 }
 

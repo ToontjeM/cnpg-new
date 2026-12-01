@@ -56,6 +56,68 @@ def major(name, n):
     return lambda s: bool(cl(s, name) and cl(s, name)["ver"].startswith(f"{n}.") and healthy(name)(s))
 
 
+# ───────────────────────────── dependencies between steps ─────────────────────────────
+# A step can only run when everything it needs exists in the live cluster. Each requirement has a predicate over the
+# live state, the message shown when it is unmet, and the step that satisfies it (the UI links to it).
+def _ops(k):
+    return lambda s: bool(s.get("ops", {}).get(k))
+
+
+def _cluster_exists(name):
+    return lambda s: cl(s, name) is not None
+
+
+REQS = {
+    "cnpg":      (_ops("cnpg"), "the CloudNativePG operator is not installed", "1.3"),
+    "certmgr":   (_ops("certmanager"), "cert-manager is not running (it comes with the kind cluster: check ./00-provision.sh)", "1.1"),
+    "barman":    (_ops("barman"), "the Barman Cloud plugin is not installed", "1.5"),
+    "catalog":   (has("catalogs", "postgresql"), "the image catalog <code>postgresql</code> does not exist", "1.6"),
+    "store":     (has("stores", "barman-store"), "the ObjectStore <code>barman-store</code> does not exist", "2.1"),
+    "main":      (healthy("pg-main"), "the cluster <code>pg-main</code> is not running and healthy", "2.2"),
+    "main4":     (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["instances"] >= 4), "<code>pg-main</code> has no fourth instance to remove", "2.7"),
+    "app":       (has("deployments", "app-writer"), "the <code>app-writer</code> application is not running", "2.6"),
+    "bkp_main":  (backup_done("pg-main", "barman"), "there is no completed backup of <code>pg-main</code> yet", "3.2"),
+    "restore":   (_cluster_exists("pg-restore"), "there is no <code>pg-restore</code> cluster to remove", "4.1"),
+    "pitr":      (_cluster_exists("pg-pitr"), "there is no <code>pg-pitr</code> cluster to remove", "4.5"),
+    "fenced":    (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["fenced"]), "no instance is fenced", "5.5"),
+    "hibernated": (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["hibernated"]), "<code>pg-main</code> is not hibernated", "5.7"),
+    "klio_op":   (_ops("klio"), "the Klio operator is not installed", "7.1"),
+    "klio_cert": (lambda s: {"klio-server-tls", "pg-klio-klio-user"} <= s.get("_names", {}).get("certs_ready", set()), "the Klio certificates are not issued", "7.2"),
+    "klio_sec":  (has("secrets", "klio-server-tls"), "the Klio certificates were not copied into the <code>demo</code> namespace", "7.3"),
+    "klio_srv":  (lambda s: any(p["kind"] == "klio" and p["name"].startswith("klio-server") and p["ready"] for p in s.get("pods", [])),
+                  "the Klio server is not running", "7.4"),
+    "klio_dbs":  (lambda s: healthy("pg-klio")(s) and healthy("pg-barman")(s), "<code>pg-klio</code> and <code>pg-barman</code> are not both healthy", "7.5"),
+    "klio_data": (lambda s: all(cl(s, n) and (cl(s, n)["rows"] or 0) >= 300000 for n in ("pg-klio", "pg-barman")),
+                  "the comparison clusters do not hold their data yet", "7.6"),
+    "klio_bkp":  (lambda s: backup_done("pg-klio", "klio")(s) and backup_done("pg-barman", "barman")(s), "the first backups of both clusters do not exist yet", "7.8"),
+}
+
+NEEDS = {
+    "1.4": ["cnpg"], "1.5": ["cnpg", "certmgr"], "1.6": ["cnpg"],
+    "2.1": ["cnpg", "barman"], "2.2": ["cnpg", "barman", "catalog", "store"],
+    "2.3": ["main"], "2.4": ["main"], "2.5": ["main"], "2.6": ["main"], "2.7": ["main"], "2.8": ["main4"], "2.9": ["main"], "2.10": ["main"],
+    "3.1": ["main", "store"], "3.2": ["main", "barman", "store"], "3.3": ["bkp_main"], "3.4": ["main", "barman", "store"], "3.5": ["bkp_main"],
+    "4.1": ["main", "bkp_main"], "4.2": ["restore"], "4.3": ["main"], "4.4": ["main"], "4.5": ["main", "bkp_main"], "4.6": ["pitr"],
+    "5.1": ["app"], "5.2": ["main"], "5.3": ["main"], "5.4": ["main"], "5.5": ["main"], "5.6": ["fenced"], "5.7": ["main"], "5.8": ["hibernated"],
+    "6.1": ["main", "catalog"], "6.2": ["main", "catalog"], "6.3": ["main"], "6.4": ["cnpg"],
+    "7.1": ["cnpg"], "7.2": ["klio_op", "certmgr"], "7.3": ["klio_cert"], "7.4": ["klio_sec"], "7.5": ["klio_srv", "barman", "store", "catalog"],
+    "7.6": ["klio_dbs"], "7.7": ["klio_dbs"], "7.8": ["klio_dbs"], "7.9": ["klio_bkp"], "7.10": ["klio_bkp"], "7.11": ["klio_bkp"],
+    "7.12": ["klio_srv"], "7.13": ["klio_op", "klio_cert"],
+}
+
+
+def evaluate_blocked(state):
+    """{step id: [{"msg", "step"}]} for every step whose requirements are not met in the live state."""
+    ok = {}
+    for k, (fn, _, _) in REQS.items():
+        try:
+            ok[k] = bool(fn(state))
+        except Exception:  # noqa: BLE001
+            ok[k] = False
+    return {sid: [{"msg": REQS[k][1], "step": REQS[k][2]} for k in keys if not ok[k]]
+            for sid, keys in NEEDS.items() if not all(ok[k] for k in keys)}
+
+
 # ───────────────────────────── shared snippets ─────────────────────────────
 PSQL_MAIN = 'kubectl cnpg psql pg-main -- -d app'
 
