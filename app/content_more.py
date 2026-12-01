@@ -45,7 +45,7 @@ def tabs():
             "steps": [
                 {"id": "5.1", "title": "Watch the writer", "done": lambda s: any(p["kind"] == "app" and p["ready"] for p in s.get("pods", [])),
                  "why": "Before we break anything: the writer inserts a row every half second and prints the IP of the pod that took it. "
-                        "If you skipped step 2.6, run that first.",
+                        "If you skipped step 2.5, run that first.",
                  "cmd": "kubectl logs deploy/app-writer --tail=6\n\nkubectl get pods -l cnpg.io/cluster=pg-main -o wide " + LABELS},
                 {"id": "5.2", "title": "Failover: kill the primary", "danger": True,
                  "why": "Delete the primary's pod <i>and</i> its volume, without grace. This is the worst day: the data of that instance is gone. "

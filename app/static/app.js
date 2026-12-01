@@ -66,7 +66,7 @@ function markSteps() {
     const id = e.dataset.id, derived = e.dataset.derived === "1";
     const d = derived ? S.state.done[id] : S.ran[id];
     e.classList.toggle("done", !!d);
-    if (e.gate) e.gate(S.state.connected ? (S.state.blocked || {})[id] || [] : [{ msg: "the kind cluster is not reachable. Run <code>./00-provision.sh</code>" }]);
+    if (e.gate && S.state.connected) e.gate((S.state.blocked || {})[id] || []);   // a dropped poll keeps the last answer instead of blocking everything
     const l = $(".state span", e); if (l) l.textContent = d ? (derived ? "done" : "ran") : (derived ? "to do" : "");
   });
 }
@@ -148,7 +148,7 @@ function fillChecks() {
   const box = $("#checks"); if (!box) return;
   const st = S.state; box.innerHTML = "";
   const row = (cls, a, b) => box.append(h("div", { class: "check " + cls }, h("span", { class: "dot" }), h("span", {}, h("b", {}, a), " ", h("small", {}, b))));
-  if (!st || !st.connected) return row("bad", "kind cluster", "not reachable. Run ./00-provision.sh");
+  if (!st || !st.connected) return row("bad", "kind cluster", "not reachable right now");
   const kinds = (k) => st.nodes.filter((n) => n.kind === k).length;
   row("ok", "kind cluster", `${st.nodes.length} nodes: ${kinds("postgres")} for PostgreSQL, ${kinds("klio")} reserved for Klio (tainted), 1 control plane`);
   row(st.ops.rustfs ? "ok" : "bad", "S3 object storage (RustFS)", st.ops.rustfs ? "buckets barman-bucket and klio-bucket, TLS, inside the cluster" : "not running");

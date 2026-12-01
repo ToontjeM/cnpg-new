@@ -69,13 +69,13 @@ def _cluster_exists(name):
 
 REQS = {
     "cnpg":      (_ops("cnpg"), "the CloudNativePG operator is not installed", "1.3"),
-    "certmgr":   (_ops("certmanager"), "cert-manager is not running (it comes with the kind cluster: check ./00-provision.sh)", "1.1"),
+    "certmgr":   (_ops("certmanager"), "cert-manager is not running", "1.1"),
     "barman":    (_ops("barman"), "the Barman Cloud plugin is not installed", "1.5"),
     "catalog":   (has("catalogs", "postgresql"), "the image catalog <code>postgresql</code> does not exist", "1.6"),
-    "store":     (has("stores", "barman-store"), "the ObjectStore <code>barman-store</code> does not exist", "2.1"),
-    "main":      (healthy("pg-main"), "the cluster <code>pg-main</code> is not running and healthy", "2.2"),
-    "main4":     (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["instances"] >= 4), "<code>pg-main</code> has no fourth instance to remove", "2.7"),
-    "app":       (has("deployments", "app-writer"), "the <code>app-writer</code> application is not running", "2.6"),
+    "store":     (has("stores", "barman-store"), "the ObjectStore <code>barman-store</code> does not exist", "1.7"),
+    "main":      (healthy("pg-main"), "the cluster <code>pg-main</code> is not running and healthy", "2.1"),
+    "main4":     (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["instances"] >= 4), "<code>pg-main</code> has no fourth instance to remove", "2.6"),
+    "app":       (has("deployments", "app-writer"), "the <code>app-writer</code> application is not running", "2.5"),
     "bkp_main":  (backup_done("pg-main", "barman"), "there is no completed backup of <code>pg-main</code> yet", "3.2"),
     "restore":   (_cluster_exists("pg-restore"), "there is no <code>pg-restore</code> cluster to remove", "4.1"),
     "pitr":      (_cluster_exists("pg-pitr"), "there is no <code>pg-pitr</code> cluster to remove", "4.5"),
@@ -94,8 +94,8 @@ REQS = {
 
 NEEDS = {
     "1.4": ["cnpg"], "1.5": ["cnpg", "certmgr"], "1.6": ["cnpg"],
-    "2.1": ["cnpg", "barman"], "2.2": ["cnpg", "barman", "catalog", "store"],
-    "2.3": ["main"], "2.4": ["main"], "2.5": ["main"], "2.6": ["main"], "2.7": ["main"], "2.8": ["main4"], "2.9": ["main"], "2.10": ["main"],
+    "1.7": ["cnpg", "barman"], "2.1": ["cnpg", "barman", "catalog", "store"],
+    "2.2": ["main"], "2.3": ["main"], "2.4": ["main"], "2.5": ["main"], "2.6": ["main"], "2.7": ["main4"], "2.8": ["main"], "2.9": ["main"],
     "3.1": ["main", "store"], "3.2": ["main", "barman", "store"], "3.3": ["bkp_main"], "3.4": ["main", "barman", "store"], "3.5": ["bkp_main"],
     "4.1": ["main", "bkp_main"], "4.2": ["restore"], "4.3": ["main"], "4.4": ["main"], "4.5": ["main", "bkp_main"], "4.6": ["pitr"],
     "5.1": ["app"], "5.2": ["main"], "5.3": ["main"], "5.4": ["main"], "5.5": ["main"], "5.6": ["fenced"], "5.7": ["main"], "5.8": ["hibernated"],
@@ -184,6 +184,11 @@ def tabs():
                  "cmd": f"kubectl apply -f - <<'EOF'\napiVersion: postgresql.cnpg.io/v1\nkind: ClusterImageCatalog\nmetadata:\n  name: postgresql\nspec:\n  images:\n"
                         f"  - major: 16\n    image: {PGIMG}:16.4\n  - major: 17\n    image: {PGIMG}:17.5\nEOF\n\nkubectl get clusterimagecatalog postgresql -o jsonpath='{{range .spec.images[*]}}{{.major}} -> {{.image}}{{\"\\n\"}}{{end}}'",
                  "note": "Note that 16 is on <b>16.4</b>. In the Upgrades tab you move it to 16.8 with one change."},
+                {"id": "1.7", "title": "Where do backups and WAL go?", "done": has("stores", "barman-store"),
+                 "why": "An <code>ObjectStore</code> tells the Barman Cloud plugin which bucket to use. The credentials and the CA of the S3 service are "
+                        "ordinary Secrets that are already in the <code>demo</code> namespace.",
+                 "cmd": f"kubectl apply -f - <<'EOF'\n{STORE_YAML}\nEOF\n\nkubectl get objectstore,secret",
+                 "note": "Defining it first means the cluster archives WAL from its very first second."},
             ],
         },
         # ═══════════════════════════ 2 · CLUSTER ═══════════════════════════
@@ -203,12 +208,7 @@ def tabs():
             ],
             "docs": [("Quickstart", f"{DOCS}/quickstart/"), ("Replication", f"{DOCS}/replication/"), ("Connection pooling", f"{DOCS}/connection_pooling/")],
             "steps": [
-                {"id": "2.1", "title": "Where do backups and WAL go?", "done": has("stores", "barman-store"),
-                 "why": "An <code>ObjectStore</code> tells the Barman Cloud plugin which bucket to use. The credentials and the CA of the S3 service are "
-                        "ordinary Secrets that provisioning already created in this namespace.",
-                 "cmd": f"kubectl apply -f - <<'EOF'\n{STORE_YAML}\nEOF\n\nkubectl get objectstore,secret",
-                 "note": "Defining it first means the cluster archives WAL from its very first second."},
-                {"id": "2.2", "title": "Deploy the cluster", "done": healthy("pg-main", 3),
+                {"id": "2.1", "title": "Deploy the cluster", "done": healthy("pg-main", 3),
                  "why": "This is the whole database: three instances, Postgres 16 chosen by major version, replication slots for HA, one synchronous replica, "
                         "WAL archiving through the plugin, and a NodePort service so you can reach it from your laptop. "
                         "Watch the <b>Live cluster</b> panel: first a primary, then the replicas join one by one.",
@@ -252,10 +252,10 @@ EOF
 kubectl wait --for=condition=Ready cluster/pg-main --timeout=420s
 kubectl get pods -l cnpg.io/cluster=pg-main -o wide""",
                  "note": "Each pod has two containers: <code>postgres</code> and the <code>plugin-barman-cloud</code> sidecar."},
-                {"id": "2.3", "title": "Status at a glance",
+                {"id": "2.2", "title": "Status at a glance",
                  "why": "<code>kubectl cnpg status</code> is the one command to learn: instances, roles, replication lag, WAL archiving, certificates.",
                  "cmd": "kubectl get cluster pg-main\n\nkubectl cnpg status pg-main"},
-                {"id": "2.4", "title": "Connect",
+                {"id": "2.3", "title": "Connect",
                  "why": "The operator created the services and the credentials. From inside the cluster you use <code>pg-main-rw</code>; "
                         "from your laptop the NodePort is published on <code>localhost:15432</code>.",
                  "cmd": "kubectl get svc -l cnpg.io/cluster=pg-main\n\n"
@@ -263,7 +263,7 @@ kubectl get pods -l cnpg.io/cluster=pg-main -o wide""",
                         "PGPASSWORD=$(kubectl get secret pg-main-app -o jsonpath='{.data.password}' | base64 -d) \\\n"
                         "  psql -h localhost -p ${PG_HOST_PORT:-15432} -U app -d app -c 'select version(), inet_server_addr()'",
                  "note": "The last command needs <code>psql</code> on your machine. Without it, use the <b>SQL Console</b> in the top bar."},
-                {"id": "2.5", "title": "Insert data and watch it replicate",
+                {"id": "2.4", "title": "Insert data and watch it replicate",
                  "done": lambda s: bool(cl(s, "pg-main") and (cl(s, "pg-main")["rows"] or 0) > 1000),
                  "why": "Create a table and load 100 000 rows on the primary. The loop then asks every instance directly: "
                         "the replicas are in recovery and hold the same rows. Look at the LSNs moving in the <b>Live cluster</b> panel.",
@@ -277,7 +277,7 @@ SQL
 for p in $(kubectl get pods -l cnpg.io/cluster=pg-main -o name | sed 's|pod/||'); do
   echo -n "$p: "; kubectl exec $p -c postgres -- psql -U postgres -d app -Atc "select 'in_recovery=' || pg_is_in_recovery() || ' rows=' || count(*) from events"
 done"""},
-                {"id": "2.6", "title": "Run an application against it", "done": has("deployments", "app-writer"),
+                {"id": "2.5", "title": "Run an application against it", "done": has("deployments", "app-writer"),
                  "why": "A small writer pod, inside the cluster, inserts rows through the <code>pg-main-rw</code> service every half second. "
                         "It is your witness during failover, upgrades and restores. It shows up in the <b>Live cluster</b> panel with a line to whichever pod is primary.",
                  "cmd": """kubectl apply -f - <<'EOF'
@@ -310,14 +310,14 @@ EOF
 kubectl rollout status deploy/app-writer --timeout=120s
 sleep 4; kubectl logs deploy/app-writer --tail=5""",
                  "note": "Every line is one committed write and the IP of the pod that took it. The IP changes when the primary changes."},
-                {"id": "2.7", "title": "Scale out: add a replica", "done": healthy("pg-main", 4),
+                {"id": "2.6", "title": "Scale out: add a replica", "done": healthy("pg-main", 4),
                  "why": "<code>Cluster</code> supports the <code>scale</code> subresource, so plain <code>kubectl scale</code> works. "
                         "The operator takes a base backup of the primary and starts a fourth instance from it.",
                  "cmd": "kubectl scale cluster pg-main --replicas=4\n\nsleep 3\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=300s\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole"},
-                {"id": "2.8", "title": "Scale back down",
+                {"id": "2.7", "title": "Scale back down",
                  "why": "The highest-numbered replica is removed, together with its volume. The writer never notices.",
                  "cmd": "kubectl scale cluster pg-main --replicas=3\n\nsleep 3\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=300s\nkubectl get pods,pvc -l cnpg.io/cluster=pg-main"},
-                {"id": "2.9", "title": "Connection pooling with PgBouncer", "done": has("poolers", "pooler-rw"),
+                {"id": "2.8", "title": "Connection pooling with PgBouncer", "done": has("poolers", "pooler-rw"),
                  "why": "A <code>Pooler</code> is a managed PgBouncer in front of the cluster. It follows the primary automatically. "
                         "Two instances so that the pooler itself survives a pod restart.",
                  "cmd": """kubectl apply -f - <<'EOF'
@@ -337,7 +337,7 @@ until kubectl get deploy/pooler-rw >/dev/null 2>&1; do sleep 1; done
 kubectl rollout status deploy/pooler-rw --timeout=120s
 kubectl get pooler,svc -l cnpg.io/cluster=pg-main""",
                  "note": "Applications now connect to <code>pooler-rw</code> instead of <code>pg-main-rw</code>."},
-                {"id": "2.10", "title": "Metrics, out of the box",
+                {"id": "2.9", "title": "Metrics, out of the box",
                  "why": "Every instance exposes Prometheus metrics on port 9187. Here they are fetched through the Kubernetes API proxy. "
                         "In production a <code>PodMonitor</code> feeds Prometheus and the CloudNativePG Grafana dashboard.",
                  "cmd": "POD=$(kubectl get cluster pg-main -o jsonpath='{.status.currentPrimary}')\n"
