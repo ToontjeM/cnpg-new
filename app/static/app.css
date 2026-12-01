@@ -318,6 +318,12 @@ body.live-full { overflow: hidden; }
 .s3box .bk.grow { animation: grow .9s; } @keyframes grow { from { color: var(--gold); } }
 .s3box .down { color: var(--coral); }
 .bks { display: flex; gap: 6px; flex-wrap: wrap; }
+.bktbl { width: 100%; border-collapse: collapse; font: 500 10.5px/1.3 var(--mono); }
+.bktbl th { text-align: left; color: var(--slate); font-weight: 700; padding: 3px 6px; border-bottom: 1px solid var(--mist); }
+.bktbl td { padding: 3px 6px; border-bottom: 1px solid color-mix(in srgb, var(--mist) 50%, transparent); white-space: nowrap; }
+.bktbl td.bn { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.bktbl tr.completed td:last-child { color: var(--green); } .bktbl tr.failed td:last-child { color: var(--coral); }
+.bktbl tr.running td:last-child, .bktbl tr.started td:last-child, .bktbl tr.pending td:last-child { color: #b8921f; }
 .bk-chip { font: 500 10.5px/1.2 var(--mono); border: 1px solid var(--mist); border-radius: 7px; padding: 3px 6px; background: #fff; }
 .bk-chip.completed { border-color: var(--green); } .bk-chip.running, .bk-chip.started, .bk-chip.pending { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, #fff); animation: wait 1.2s infinite; } .bk-chip.failed { border-color: var(--coral); background: var(--coral-bg); }
 .bk-chip i { font-style: normal; color: var(--slate); }

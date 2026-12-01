@@ -5,7 +5,7 @@ const Live = (() => {
   const COAL = "#28495a", SLATE = "#567f8d", MIST = "#a8c2ca", FROST = "#e8f2f5", GOLD = "#e7c568", CORAL = "#e96f4c", GREEN = "#05825f", TEAL = "#1d9a9a", BLUE = "#2f7fd0", WARM = "#fbf3e1", PINK = "#fbeeea";
   const NS = "http://www.w3.org/2000/svg", W = 760, BAND = 372;
   let root, head, ctrl, ctrlPods, svg, bks, legend, gStatic, gArrows, gPods;
-  const prev = { role: {}, lsn: {}, busy: {}, sig: {} }, pods = {}, podEls = new Map(), chipEls = new Map();
+  const prev = { role: {}, lsn: {}, busy: {}, sig: {} }, pods = {}, podEls = new Map();
   let state = null;
 
   const svgEl = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
@@ -140,18 +140,19 @@ const Live = (() => {
     // storage target
     const stor = st.storage || {}, run = st.backups.some((b) => b.cluster === c.name && /running|started|pending/.test(b.phase));
     const sx0 = 590, sy = y0 + 70;
-    if (c.method === "barman") {
+    const store = c.method !== "none" ? c.method : c.bootstrap === "recovery" ? c.source : "none";
+    if (store === "barman") {
       const sz = stor.barman != null ? fmtKB(stor.barman) : "";
       S.push(`${cylinder(sx0, sy, 140, "#fff", COAL)}
         <text x="${sx0 + 70}" y="${sy + 42}" text-anchor="middle" font-size="12" font-weight="700" fill="${COAL}">S3 object store</text>
         <text x="${sx0 + 70}" y="${sy + 58}" text-anchor="middle" font-size="10" fill="${SLATE}">barman-bucket${sz ? " · " + sz : ""}</text>
         <text x="${sx0 + 70}" y="${sy + 94}" text-anchor="middle" font-size="10" font-weight="700" letter-spacing=".08em" fill="${SLATE}">${run ? "BASE BACKUP …" : c.arch && c.arch.failed && !c.arch.ok ? "ARCHIVING FAILED" : "WAL ARCHIVE ✓"}</text>
         ${c.firstRecov ? `<text x="${sx0 + 70}" y="${sy + 109}" text-anchor="middle" font-size="9.5" fill="${SLATE}">recover from ${esc(shortTime(c.firstRecov))}</text>` : ""}`);
-      if (prim && idx[prim.name] != null) {
+      if (c.method === "barman" && prim && idx[prim.name] != null) {
         const px = cxOf(idx[prim.name]);
         A.push(arrow(`M${px} ${yb} L${px} ${yb + 44} L${sx0 - 22} ${yb + 44} L${sx0 - 22} ${sy + 40} L${sx0 - 2} ${sy + 40}`, run ? CORAL : "#b8921f", true, run ? 3.4 : 2));
       }
-    } else if (c.method === "klio") {
+    } else if (store === "klio") {
       const kp = st.pods.find((p) => p.kind === "klio" && !p.deleting);
       const kn = kp ? (kp.node || "").replace("cnpg-demo-", "") : "";
       S.push(`<rect x="${sx0 - 6}" y="${y0 + 52}" width="156" height="82" rx="9" fill="${kp ? WARM : FROST}" stroke="${kp ? GOLD : MIST}" stroke-width="1.6" ${kp ? "" : 'stroke-dasharray="5 4"'}/>
@@ -164,14 +165,18 @@ const Live = (() => {
         <text x="${sx0 + 74}" y="${y0 + 226}" text-anchor="middle" font-size="11" font-weight="700" fill="${COAL}">Tier 2 · S3</text>
         <text x="${sx0 + 74}" y="${y0 + 241}" text-anchor="middle" font-size="10" fill="${SLATE}">klio-bucket${stor.klio != null ? " · " + fmtKB(stor.klio) : ""}</text>`);
       if (kp) A.push(arrow(`M${sx0 + 74} ${y0 + 134} L${sx0 + 74} ${y0 + 196}`, TEAL, true, 2));
-      if (prim && idx[prim.name] != null && kp) {
+      if (c.method === "klio" && prim && idx[prim.name] != null && kp) {
         const px = cxOf(idx[prim.name]);
         A.push(arrow(`M${px} ${yb} L${px} ${yb + 44} L${sx0 - 22} ${yb + 44} L${sx0 - 22} ${y0 + 100} L${sx0 - 7} ${y0 + 100}`, run ? CORAL : TEAL, true, run ? 3.4 : 2));
       }
     }
     // a recovery reading from the object store
     const rj = items.findIndex((p) => p.job === "full-recovery" && p.phase === "Running");
-    if (rj >= 0) A.push(arrow(`M${sx0 + 70} ${y0 + 190} L${sx0 + 70} ${yb + 90} L${cxOf(rj)} ${yb + 90} L${cxOf(rj)} ${yb + 2}`, TEAL, true, 2.2));
+    if (rj >= 0) A.push(arrow(store === "klio"
+      ? (c.srcTier === "2"
+        ? `M${sx0 + 10} ${y0 + 232} L${cxOf(rj)} ${y0 + 232} L${cxOf(rj)} ${yb + 2}`        // Tier 2: out of the side of the S3 cylinder
+        : `M${sx0 - 6} ${y0 + 116} L${sx0 - 16} ${y0 + 116} L${sx0 - 16} ${y0 + 232} L${cxOf(rj)} ${y0 + 232} L${cxOf(rj)} ${yb + 2}`)        // Tier 1: straight from the Klio server box
+      : `M${sx0 + 70} ${y0 + 190} L${sx0 + 70} ${yb + 90} L${cxOf(rj)} ${yb + 90} L${cxOf(rj)} ${yb + 2}`, TEAL, true, 2.2));
     // pods
     items.forEach((p, i) => {
       const id = `p-${c.name}-${p.name || p.ghost.name}`; wanted.add(id);
@@ -206,7 +211,7 @@ const Live = (() => {
   function updatePlatformPod(e, p) {
     e.className = "pod operator" + (p.ready ? "" : " notready");
     const nm = p.name.replace(/-[a-z0-9]{8,10}-[a-z0-9]{5}$/, "");
-    e.innerHTML = `<div class="pn" title="${esc(p.name)}"><span class="dotw"></span><span class="nm">${esc(nm)}</span></div>`;
+    e.innerHTML = `<div class="pn" title="${esc(p.name)}"><span class="dotw"></span><span class="nm">${esc(nm)}</span>${p.kind === "klio" ? `<span class="nd"> · ${esc(p.ready ? (p.node || "").replace("cnpg-demo-", "") : p.status || "starting")}</span>` : ""}</div>`;
   }
 
   /* ── main update ── */
@@ -217,7 +222,7 @@ const Live = (() => {
     if (!st.connected) { gStatic.innerHTML = `<text x="${W / 2}" y="60" text-anchor="middle" font-size="14" fill="${SLATE}">The kind cluster is not reachable. Run ./00-provision.sh, then reload.</text>`; gArrows.innerHTML = ""; prev.sig = {}; return; }
 
     // platform strip
-    const plat = st.pods.filter((p) => p.kind === "operator" || p.kind === "s3");
+    const plat = st.pods.filter((p) => p.kind === "operator" || p.kind === "s3" || p.kind === "klio");
     const seen = new Set();
     plat.forEach((p) => {
       seen.add(p.name); let e = podEls.get(p.name);
@@ -242,17 +247,14 @@ const Live = (() => {
     const sset = (el, key, html) => { if (prev.sig[key] !== html) { prev.sig[key] = html; el.innerHTML = html; } };
     sset(gStatic, "s", S.join("")); sset(gArrows, "a", A.join(""));
 
-    // backups
-    const list = st.backups.slice(-10);
-    if (list.length) bks.querySelector(".lempty")?.remove();
-    const keep = new Set();
-    list.forEach((b) => {
-      const key = b.ns + "/" + b.name; keep.add(key);
-      let e = chipEls.get(key); if (!e) { e = h("span"); chipEls.set(key, e); bks.append(e); }
-      e.className = "bk-chip " + b.phase; e.innerHTML = `${esc(b.name)} <i>${esc(b.cluster)} · ${b.method.startsWith("klio") ? "klio" : "barman"} · ${esc(b.phase)}</i>`;
-    });
-    for (const [k, e] of chipEls) if (!keep.has(k)) { chipEls.delete(k); e.remove(); }
-    if (!list.length && !bks.querySelector(".lempty")) bks.append(h("span", { class: "lempty", style: "padding:0" }, "none yet"));
+    // backups: a table, newest first
+    const list = st.backups.slice(-10).reverse();
+    const rows = list.map((b) => `<tr class="${esc(b.phase)}"><td class="bn" title="${esc(b.name)}">${esc(b.name)}</td>` +
+      `<td>${b.method.startsWith("klio") ? "klio" : "barman"}</td><td>${esc(shortTime(b.started || b.when))}</td>` +
+      `<td>${b.stopped ? esc(shortTime(b.stopped)) : b.phase === "failed" ? "failed" : "running…"}</td></tr>`).join("");
+    const html = list.length ? `<table class="bktbl"><thead><tr><th>Backup</th><th>Method</th><th>Started</th><th>Completed</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<span class="lempty" style="padding:0">none yet</span>`;
+    if (prev.sig.bk !== html) { prev.sig.bk = html; bks.innerHTML = html; }
   }
 
   return { mount, update, toggleFull };

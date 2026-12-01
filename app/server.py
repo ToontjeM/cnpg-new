@@ -224,6 +224,7 @@ def build_state():
     catalogs_j = g("/apis/postgresql.cnpg.io/v1/clusterimagecatalogs")["items"]
     stores_j = g("/apis/barmancloud.cnpg.io/v1/objectstores")["items"]
     servers_j = g("/apis/klio.cnpg.io/v1alpha1/servers")["items"]
+    pcfg_j = g("/apis/klio.cnpg.io/v1alpha1/pluginconfigurations")["items"]
     deploys_j = g("/apis/apps/v1/deployments")["items"]
     certs_j = g("/apis/cert-manager.io/v1/certificates")["items"]
     secrets_j = g(f"/api/v1/namespaces/{NS_DEMO}/secrets")["items"]
@@ -295,6 +296,12 @@ def build_state():
         ann = md.get("annotations", {})
         plugs = [p["name"] for p in sp.get("plugins", [])]
         method = "klio" if any(p.startswith("klio") for p in plugs) else "barman" if any(p.startswith("barman") for p in plugs) else "none"
+        # where a recovery reads from, even when the new cluster has no backup plugin of its own (a Klio restore does not)
+        srcp = [(x.get("plugin") or {}).get("name", "") for x in sp.get("externalClusters", [])]
+        source = "klio" if any(n.startswith("klio") for n in srcp) else "barman" if any(n.startswith("barman") for n in srcp) else "none"
+        # a Klio recovery reads Tier 1 (the server's own volumes), or Tier 2 (S3) when its PluginConfiguration enables recovery from it
+        refs = {(x.get("plugin") or {}).get("parameters", {}).get("pluginConfigurationRef") for x in sp.get("externalClusters", [])}
+        tier = "2" if any((pc.get("spec", {}).get("tier2") or {}).get("enableRecovery") and pc["metadata"]["name"] in refs for pc in pcfg_j) else "1"
         win = {}
         for pl in sp.get("plugins", []):
             if pl["name"].startswith("barman"):
@@ -308,7 +315,7 @@ def build_state():
             "ns": ns, "name": name, "phase": st.get("phase", "Creating"), "reason": st.get("phaseReason", ""),
             "instances": sp.get("instances", 1), "ready": st.get("readyInstances", 0), "primary": st.get("currentPrimary", ""),
             "target": st.get("targetPrimary", ""), "image": tag_of(st.get("image") or sp.get("imageName", "")),
-            "method": method, "bootstrap": next(iter(sp.get("bootstrap", {"initdb": 1})), "initdb"),
+            "method": method, "source": source, "srcTier": tier, "bootstrap": next(iter(sp.get("bootstrap", {"initdb": 1})), "initdb"),
             "fenced": jl(ann.get("cnpg.io/fencedInstances"), []) or [], "hibernated": ann.get("cnpg.io/hibernation") == "on",
             "firstRecov": win.get("firstRecoverabilityPoint", ""), "lastBackup": win.get("lastSuccessfulBackupTime", ""),
             "archiving": conds.get("ContinuousArchiving", ""), "major": (sp.get("imageCatalogRef") or {}).get("major"),
@@ -319,6 +326,7 @@ def build_state():
 
     backups = [{"ns": b["metadata"]["namespace"], "name": b["metadata"]["name"], "cluster": b["spec"]["cluster"]["name"],
                 "phase": b.get("status", {}).get("phase", "pending"), "method": (b["spec"].get("pluginConfiguration") or {}).get("name", b["spec"].get("method", "")),
+                "started": b.get("status", {}).get("startedAt") or "", "stopped": b.get("status", {}).get("stoppedAt") or "",
                 "when": b.get("status", {}).get("stoppedAt") or b.get("status", {}).get("startedAt") or b["metadata"]["creationTimestamp"],
                 "ago": ago(b.get("status", {}).get("stoppedAt") or b.get("status", {}).get("startedAt") or b["metadata"]["creationTimestamp"])}
                for b in sorted(backups_j, key=lambda b: b["metadata"]["creationTimestamp"])]

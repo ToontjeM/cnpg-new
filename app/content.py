@@ -99,6 +99,9 @@ REQS = {
     "klio_dbs":  (lambda s: healthy("pg-klio")(s) and healthy("pg-barman")(s), "<code>pg-klio</code> and <code>pg-barman</code> are not both healthy", "7.5"),
     "klio_data": (lambda s: all(cl(s, n) and (cl(s, n)["rows"] or 0) >= 300000 for n in ("pg-klio", "pg-barman")),
                   "the comparison clusters do not hold their data yet", "7.6"),
+    "klio_pitr": (_cluster_exists("pg-klio-pitr"), "there is no <code>pg-klio-pitr</code> cluster to remove", "7.10"),
+    "klio_rows": (lambda s: all(cl(s, n) and (cl(s, n)["rows"] or 0) >= 300000 for n in ("pg-klio", "pg-barman")),
+                  "the comparison clusters hold no data (the OOPS in 7.10 deleted it)", "7.11"),
     "klio_bkp":  (lambda s: backup_done("pg-klio", "klio")(s) and backup_done("pg-barman", "barman")(s), "the first backups of both clusters do not exist yet", "7.8"),
 }
 
@@ -111,8 +114,8 @@ NEEDS = {
     "5.1": ["app"], "5.2": ["main"], "5.3": ["main"], "5.4": ["main"], "5.5": ["main"], "5.6": ["fenced"], "5.7": ["main"], "5.8": ["fenced"], "5.9": ["main"], "5.10": ["hibernated"],
     "6.1": ["main", "catalog"], "6.2": ["main", "catalog"], "6.3": ["main"], "6.4": ["cnpg"],
     "7.1": ["cnpg"], "7.2": ["klio_op", "certmgr"], "7.3": ["klio_cert"], "7.4": ["klio_sec"], "7.5": ["klio_srv", "barman", "store", "catalog"],
-    "7.6": ["klio_dbs"], "7.7": ["klio_dbs"], "7.8": ["klio_dbs"], "7.9": ["klio_bkp"], "7.10": ["klio_bkp"], "7.11": ["klio_bkp"],
-    "7.12": ["klio_srv"], "7.13": ["klio_op", "klio_cert"],
+    "7.6": ["klio_dbs"], "7.7": ["klio_dbs"], "7.8": ["klio_dbs"], "7.9": ["klio_bkp"], "7.10": ["klio_bkp"], "7.11": ["klio_pitr"], "7.12": ["klio_bkp", "klio_rows"],
+    "7.13": ["klio_srv"], "7.14": ["klio_op", "klio_cert"],
 }
 
 

@@ -460,11 +460,18 @@ spec:
 EOF
 kubectl wait --for=condition=Ready cluster/pg-klio-pitr --timeout=600s
 echo "expected $N rows; Klio restored: $(kubectl cnpg psql pg-klio-pitr -- -d app -Atc 'select count(*) from events')"
+"""},
+                {"id": "7.11", "title": "Clean up and put the data back",
+                 "why": "Look around in <code>pg-klio-pitr</code> first if you like (the SQL Console reaches it too). Then remove it, and re-insert the rows "
+                        "the OOPS deleted from <code>pg-klio</code>: the next step needs them.",
+                 "cmd": """N=$(kubectl cnpg psql pg-klio-pitr -- -d app -Atc "select count(*) from events" 2>/dev/null || echo 0)
+[ "${N:-0}" -gt 0 ] || N=360000                    # never reseed an empty table: 7.12 and 7.14 are about the data coming back
+kubectl delete cluster pg-klio-pitr
 
-kubectl delete cluster pg-klio-pitr >/dev/null
-echo "putting the data back into pg-klio for the next step"
-kubectl cnpg psql pg-klio -- -d app -qAt -c "INSERT INTO events(src, payload) SELECT 'reseed', md5(random()::text) FROM generate_series(1, $N)" >/dev/null"""},
-                {"id": "7.11", "title": "Disaster: who loses the last seconds?", "danger": True,
+echo "putting $N rows back into pg-klio for the next step"
+kubectl cnpg psql pg-klio -- -d app -qAt -c "INSERT INTO events(src, payload) SELECT 'reseed', md5(random()::text) FROM generate_series(1, $N)" >/dev/null
+kubectl cnpg psql pg-klio -- -d app -Atc "select count(*) from events" """},
+                {"id": "7.12", "title": "Disaster: who loses the last seconds?", "danger": True,
                  "why": "Let both WAL pipelines drain, write one last burst of 1 000 rows with no WAL switch afterwards, then destroy both clusters, pods and volumes, instantly. "
                         "Recover each from its own backup system. Klio streamed the burst as it was written. Barman is still waiting for the segment to fill up.",
                  "cmd": f"""drain() {{ seg=$(kubectl cnpg psql $1 -- -d app -Atc "select pg_walfile_name(pg_switch_wal())"); sleep 12; echo "$1: WAL up to $seg shipped"; }}
@@ -522,7 +529,7 @@ for c in klio barman; do
   echo "$c: recovered $got of $want rows, lost $(( want - got ))"
 done""",
                  "note": "Klio's recovery point is the last streamed WAL byte. Barman's is the last <i>completed</i> segment. That difference is the RPO."},
-                {"id": "7.12", "title": "Worse: lose the Klio server too", "danger": True,
+                {"id": "7.13", "title": "Worse: lose the Klio server too", "danger": True,
                  "why": "Tier 2 is an <i>asynchronous</i> copy of Tier 1 in S3. Wait until it has caught up, then delete the Klio server and its volumes. "
                         "Tier 1 is gone. Everything that is left is in the bucket, encrypted.",
                  "cmd": """for i in $(seq 1 30); do
@@ -538,7 +545,7 @@ kubectl -n klio delete server klio-server --wait=true
 kubectl -n klio delete pvc -l klio.cnpg.io/klio-server=klio-server --wait=true
 kubectl -n klio get pvc""",
                 },
-                {"id": "7.13", "title": "Recover from Tier 2 with a read-only DR server",
+                {"id": "7.14", "title": "Recover from Tier 2 with a read-only DR server",
                  "why": "A new server in <code>read-only</code> mode that reads only Tier 2 (<code>enableRecovery</code>). Then a normal recovery cluster "
                         "that points at it. The data comes back from S3, decrypted with the Age key.",
                  "cmd": f"""kubectl apply -f - <<'EOF'
