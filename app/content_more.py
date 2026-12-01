@@ -61,7 +61,7 @@ kubectl wait --for=condition=Ready cluster/pg-main --timeout=300s
 echo; kubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole
 echo; echo "Writes that failed or stalled during the failover:"; kubectl logs deploy/app-writer --since=90s | grep -v 'written on' | head -5
 echo; echo "And now:"; kubectl logs deploy/app-writer --tail=3""",
-                 "note": "A few writes may have failed or stalled for a moment. None that were acknowledged are lost: the synchronous replica had them."},
+                 "note": "A few writes may have failed or stalled for a moment. None that were acknowledged are lost: a synchronous replica had them."},
                 {"id": "5.3", "title": "Switchover: promote a replica on purpose",
                  "why": "<code>kubectl cnpg promote</code> is the planned version. Pick any replica and make it the primary.",
                  "cmd": """TARGET=$(kubectl get pods -l cnpg.io/cluster=pg-main,cnpg.io/instanceRole=replica -o jsonpath='{.items[0].metadata.name}')

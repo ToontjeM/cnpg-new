@@ -137,6 +137,9 @@ spec:
     data: { compression: gzip }"""
 
 
+SETTLE = """until [ "$(kubectl get pods -l cnpg.io/cluster=pg-main --no-headers | wc -l | tr -d ' ')" = "$(kubectl get cluster pg-main -o jsonpath='{.spec.instances}')" ]; do sleep 2; done"""   # a removed pod is gone before we list
+
+
 def tabs():
     return [
         # ═══════════════════════════ 1 · PLATFORM ═══════════════════════════
@@ -200,16 +203,17 @@ def tabs():
                     "starts a primary, clones two replicas from it and keeps them streaming.",
             "concepts": [
                 {"h": "Primary and replicas", "p": "One instance takes writes, the others follow through streaming replication. "
-                    "With <code>minSyncReplicas: 1</code> a commit also waits for one replica: no lost transactions on failover."},
-                {"h": "Services", "p": "<code>-rw</code> always points at the primary, <code>-ro</code> at the replicas. "
-                    "Applications never need to know which pod is which."},
+                    "With <code>synchronous: {method: any, number: 1}</code> a commit also waits for any one replica, "
+                    "and <code>dataDurability: required</code> pauses writes rather than risk losing one: no lost transactions on failover."},
+                {"h": "Services", "p": "Three, created for you. <code>-rw</code> always points at the primary, <code>-ro</code> only at the replicas, "
+                    "and <code>-r</code> at any instance, primary included. Applications never need to know which pod is which."},
                 {"h": "Declarative", "p": "Scale out, add a pooler, change a parameter: you edit an object and the operator converges. "
                     "No runbooks, no manual cloning."},
             ],
             "docs": [("Quickstart", f"{DOCS}/quickstart/"), ("Replication", f"{DOCS}/replication/"), ("Connection pooling", f"{DOCS}/connection_pooling/")],
             "steps": [
                 {"id": "2.1", "title": "Deploy the cluster", "done": healthy("pg-main", 3),
-                 "why": "This is the whole database: three instances, Postgres 16 chosen by major version, replication slots for HA, one synchronous replica, "
+                 "why": "This is the whole database: three instances, Postgres 16 chosen by major version, replication slots for HA, quorum-based synchronous replication (one replica must confirm each commit), "
                         "WAL archiving through the plugin, and a NodePort service so you can reach it from your laptop. "
                         "Watch the <b>Live cluster</b> panel: first a primary, then the replicas join one by one.",
                  "cmd": """kubectl apply -f - <<'EOF'
@@ -222,10 +226,9 @@ spec:
   imagePullPolicy: IfNotPresent
   enableSuperuserAccess: true
   replicationSlots: { highAvailability: { enabled: true } }
-  minSyncReplicas: 1
-  maxSyncReplicas: 2
   postgresql:
     parameters: { pg_stat_statements.max: "10000", pg_stat_statements.track: all }
+    synchronous: { method: any, number: 1, dataDurability: required }   # quorum: a commit waits for any 1 of the 2 replicas
   bootstrap:
     initdb: { database: app, owner: app }
   storage: { size: 1Gi }
@@ -250,6 +253,7 @@ spec:
 EOF
 
 kubectl wait --for=condition=Ready cluster/pg-main --timeout=420s
+"""+SETTLE+"""
 kubectl get pods -l cnpg.io/cluster=pg-main -o wide""",
                  "note": "Each pod has two containers: <code>postgres</code> and the <code>plugin-barman-cloud</code> sidecar."},
                 {"id": "2.2", "title": "Status at a glance",
@@ -313,10 +317,10 @@ sleep 4; kubectl logs deploy/app-writer --tail=5""",
                 {"id": "2.6", "title": "Scale out: add a replica", "done": healthy("pg-main", 4),
                  "why": "<code>Cluster</code> supports the <code>scale</code> subresource, so plain <code>kubectl scale</code> works. "
                         "The operator takes a base backup of the primary and starts a fourth instance from it.",
-                 "cmd": "kubectl scale cluster pg-main --replicas=4\n\nsleep 3\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=300s\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole"},
+                 "cmd": "kubectl scale cluster pg-main --replicas=4\n\nsleep 3\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=300s\n" + SETTLE + "\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole"},
                 {"id": "2.7", "title": "Scale back down",
                  "why": "The highest-numbered replica is removed, together with its volume. The writer never notices.",
-                 "cmd": "kubectl scale cluster pg-main --replicas=3\n\nsleep 3\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=300s\nkubectl get pods,pvc -l cnpg.io/cluster=pg-main"},
+                 "cmd": "kubectl scale cluster pg-main --replicas=3\n\nsleep 3\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=300s\n" + SETTLE + "\nkubectl get pods,pvc -l cnpg.io/cluster=pg-main"},
                 {"id": "2.8", "title": "Connection pooling with PgBouncer", "done": has("poolers", "pooler-rw"),
                  "why": "A <code>Pooler</code> is a managed PgBouncer in front of the cluster. It follows the primary automatically. "
                         "Two instances so that the pooler itself survives a pod restart.",

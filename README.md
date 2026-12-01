@@ -18,7 +18,7 @@ open http://localhost:8090
 |---|---|---|
 | 00 Intro | The story, the architecture, environment checks | **Reset the demo** |
 | 01 Platform | Install the operator, the Barman Cloud plugin and an image catalog | `kubectl cnpg`, `ClusterImageCatalog`, CRDs |
-| 02 Cluster | A 3-instance cluster from one manifest | replicas, sync replication, services, NodePort, scale out and in, PgBouncer `Pooler`, metrics, a writer application |
+| 02 Cluster | A 3-instance cluster from one manifest | replicas, quorum sync replication, the -rw/-ro/-r services, NodePort, scale out and in, PgBouncer `Pooler`, metrics, a writer application |
 | 03 Backup | WAL archive plus base backups in S3 | `ObjectStore`, `Backup`, `ScheduledBackup`, recoverability window |
 | 04 Recovery | Restore and time travel | `bootstrap.recovery`, `recoveryTarget.targetTime` |
 | 05 Availability | Break it and watch it heal | failover (pod and volume deleted), switchover, rolling restart, fencing, hibernation |
