@@ -4,6 +4,7 @@ const S = { content: null, state: null, tab: "intro", ran: {}, jobs: {} };
 /* ─────────────── boot ─────────────── */
 async function boot() {
   $("#sql-open").addEventListener("click", openSqlConsole);
+  $("#bash-open").addEventListener("click", openBashConsole);
   $("#live-toggle").addEventListener("click", () => setLive(!$("#layout").classList.contains("nolive") ? false : true));
   Live.mount($("#live"));
   try { setLive(localStorage.getItem("live") !== "off"); } catch { setLive(true); }
@@ -13,6 +14,7 @@ async function boot() {
   show(S.content.tabs.some((t) => t.id === want) ? want : "intro");
   await refresh();
   setInterval(refresh, 1200);
+  if (new URLSearchParams(location.search).has("bash")) openBashConsole();
   if (new URLSearchParams(location.search).has("sql")) openSqlConsole();   // deep link, also handy for screenshots
   const fit = () => document.documentElement.style.setProperty("--top-h", $(".top").offsetHeight + "px");
   fit(); window.addEventListener("resize", fit);
@@ -223,16 +225,18 @@ const ARCH_SVG = (() => {
 function openModal(title, sub, ...body) {
   let locked = false;                                   // lock(true): ignore Escape, the backdrop and the x until lock(false)
   const tryClose = () => { if (!locked) close(); };
+  let pinned = false;                                   // pin(true): Escape and the backdrop no longer close (a terminal needs Esc)
   const x = h("button", { class: "modal-x", "aria-label": "Close", onclick: tryClose }, "×");
-  const modal = h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === modal) tryClose(); } },
+  const modal = h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === modal && !pinned) tryClose(); } },
     h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
       h("div", { class: "modal-head" }, h("h2", {}, title), h("span", { class: "modal-sub" }, sub), x),
       h("div", { class: "modal-body" }, body)));
-  const onkey = (e) => { if (e.key === "Escape") tryClose(); };
-  function close() { modal.remove(); document.removeEventListener("keydown", onkey); document.body.classList.remove("modal-open"); }
+  const onkey = (e) => { if (e.key === "Escape" && !pinned) tryClose(); };
+  const api2 = { close, lock, el: modal, pin: (v) => { pinned = v; }, onclose: null };
+  function close() { if (api2.onclose) api2.onclose(); modal.remove(); document.removeEventListener("keydown", onkey); document.body.classList.remove("modal-open"); }
   function lock(on) { locked = on; x.disabled = on; x.title = on ? "available when the reset is complete" : ""; }
   document.addEventListener("keydown", onkey); document.body.classList.add("modal-open"); document.body.append(modal);
-  return { close, lock, el: modal };
+  return api2;
 }
 
 /* ─────────────── SQL console ─────────────── */
@@ -281,6 +285,46 @@ async function openSqlConsole() {
       h("div", { class: "sqlbar" }, h("span", {}, "SQL"), h("span", { class: "grow" }), h("span", { class: "sel" }, "on", sel), h("span", { class: "sel" }, "db", db), clear, run), ta),
     meta, out, cmdl);
   draw(); ta.focus();
+}
+
+/* ─────────────── Bash console: a real bash on a pty, drawn by xterm.js ─────────────── */
+const b64enc = (str) => { const u = new TextEncoder().encode(str); let s = ""; for (const c of u) s += String.fromCharCode(c); return btoa(s); };
+const b64dec = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+
+function openBashConsole() {
+  if ($("#bash-modal")) return;
+  const holder = h("div", { class: "termbox", id: "bash-modal" });
+  const m = openModal("Bash Console", "interactive bash on this machine · type exit to close", holder);
+  m.el.querySelector(".modal").classList.add("termmodal");
+  const term = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace", scrollback: 5000,
+    theme: { background: "#0a171d", foreground: "#cfe0e6", cursor: "#e7c568" } });
+  const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(holder);
+  let id = 0, alive = true, off = 0, sendQ = "", sending = false, rz = 0;
+  m.pin(true);
+  m.onclose = () => { alive = false; ro.disconnect(); if (id) api("/api/term/close", { id }).catch(() => {}); term.dispose(); };
+  const closeAll = () => m.close();
+  const flush = async () => {                       // keystrokes are batched so typing stays ordered and cheap
+    if (sending || !id) return; sending = true;
+    while (sendQ) { const d = sendQ; sendQ = ""; await api("/api/term/input", { id, data: b64enc(d) }).catch(() => {}); }
+    sending = false;
+  };
+  term.onData((d) => { sendQ += d; flush(); });
+  const doFit = () => { try { fit.fit(); } catch { return; } clearTimeout(rz); rz = setTimeout(() => id && api("/api/term/resize", { id, cols: term.cols, rows: term.rows }).catch(() => {}), 100); };
+  const ro = new ResizeObserver(doFit); ro.observe(holder);
+  (async () => {
+    fit.fit();
+    const o = await api("/api/term/open", { cols: term.cols, rows: term.rows }).catch(() => ({}));
+    if (!o.id) { term.write("Could not start a shell: the server has no terminal support.\r\nRestart the demo server (app/server.py) and reload this page."); return; }
+    id = o.id; flush(); term.focus();
+    while (alive) {
+      let r;
+      try { r = await api(`/api/term/read?id=${id}&from=${off}`); } catch { await new Promise((x) => setTimeout(x, 800)); continue; }
+      if (r.error) { term.write("\r\n[session lost]"); break; }
+      if (r.data) term.write(b64dec(r.data));
+      off = r.next;
+      if (r.done) { term.write(`\r\n\x1b[2m[shell exited ${r.rc}]\x1b[0m`); setTimeout(() => alive && closeAll(), 700); break; }
+    }
+  })();
 }
 
 /* ─────────────── tab page ─────────────── */

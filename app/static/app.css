@@ -377,3 +377,9 @@ svg.graph text { font-family: var(--sans); }
 .sqlbar .mini.run.blocked:hover { color: var(--mist); border-color: var(--slate); }
 .modal-x[disabled] { opacity: .25; cursor: not-allowed; }
 .modal-x[disabled]:hover { color: var(--mist); }
+
+/* Bash console: a real terminal */
+.modal.termmodal { width: min(1100px, 100%); }
+.termmodal .modal-body { padding: 0; background: #0a171d; overflow: hidden; }
+.termbox { height: 62vh; padding: 10px 6px 6px 12px; }
+.termbox .xterm-viewport { background-color: #0a171d !important; }

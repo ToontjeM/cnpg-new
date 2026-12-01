@@ -16,6 +16,12 @@ import subprocess
 import threading
 import time
 import codecs
+import base64
+import fcntl
+import pty
+import select
+import struct
+import termios
 import mimetypes
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -444,6 +450,96 @@ def run_psql(body):
         return {"ok": False, "out": "timed out after 180 s", "ms": 180000}
 
 
+# ═══════════════════════════ Bash console (real pty) ═══════════════════════════
+TERMS, TERM_LOCK, TERM_SEQ = {}, threading.Lock(), [0]
+TERM_MAX = 2_000_000
+
+
+class Term:
+    """An interactive login-less bash on a pty. Output is kept in a buffer; the browser long-polls it by offset."""
+
+    def __init__(self, cols, rows):
+        with TERM_LOCK:
+            TERM_SEQ[0] += 1
+            self.id = TERM_SEQ[0]
+            TERMS[self.id] = self
+        env = {k: v for k, v in ENV.items() if k != "NO_COLOR"}
+        env.update(TERM="xterm-256color", COLORTERM="truecolor", PS1=r"\[\e[1;33m\]cnpg\[\e[0m\] \w \$ ")
+        self.buf, self.base, self.done, self.rc = bytearray(), 0, False, None
+        self.cv = threading.Condition()
+        self.pid, self.fd = pty.fork()
+        if self.pid == 0:
+            try:
+                os.chdir(DEMO)
+                os.execvpe("bash", ["bash", "--noprofile", "--norc", "-i"], env)
+            finally:
+                os._exit(127)
+        self.resize(cols, rows)
+        threading.Thread(target=self.pump, daemon=True).start()
+
+    def resize(self, cols, rows):
+        try:
+            fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", max(2, rows), max(2, cols), 0, 0))
+        except OSError:
+            pass
+
+    def pump(self):
+        while True:
+            try:
+                data = os.read(self.fd, 65536)
+            except OSError:
+                data = b""
+            if not data:
+                break
+            with self.cv:
+                self.buf += data
+                if len(self.buf) > TERM_MAX:
+                    cut = len(self.buf) - TERM_MAX // 2
+                    del self.buf[:cut]
+                    self.base += cut
+                self.cv.notify_all()
+        try:
+            _, st = os.waitpid(self.pid, 0)
+            self.rc = os.waitstatus_to_exitcode(st)
+        except Exception:  # noqa: BLE001
+            self.rc = 0
+        with self.cv:
+            self.done = True
+            self.cv.notify_all()
+
+    def write(self, data):
+        if not self.done:
+            try:
+                os.write(self.fd, data)
+            except OSError:
+                pass
+
+    def read(self, off, wait=20.0):
+        with self.cv:
+            if off < self.base + len(self.buf) or self.done:
+                pass
+            else:
+                self.cv.wait(wait)
+            off = max(off, self.base)
+            chunk = bytes(self.buf[off - self.base:])
+            return {"data": base64.b64encode(chunk).decode(), "next": off + len(chunk), "done": self.done, "rc": self.rc}
+
+    def close(self):
+        if not self.done:
+            try:
+                os.killpg(self.pid, signal.SIGHUP)
+            except Exception:  # noqa: BLE001
+                try:
+                    os.kill(self.pid, signal.SIGHUP)
+                except Exception:  # noqa: BLE001
+                    pass
+        TERMS.pop(self.id, None)
+        try:
+            os.close(self.fd)
+        except OSError:
+            pass
+
+
 # ═══════════════════════════ HTTP ═══════════════════════════
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -481,6 +577,11 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, public_state())
         if u.path == "/api/console":
             return self._send(200, console_targets())
+        if u.path == "/api/term/read":
+            t = TERMS.get(int(q.get("id", ["0"])[0]))
+            if not t:
+                return self._send(404, {"error": "unknown terminal"})
+            return self._send(200, t.read(int(q.get("from", ["0"])[0])))
         if u.path == "/api/job":
             j = JOBS.get(int(q.get("id", ["0"])[0]))
             if not j:
@@ -514,6 +615,20 @@ class H(BaseHTTPRequestHandler):
             if j:
                 j.cancel()
             return self._send(200, {})
+        if u.path == "/api/term/open":
+            return self._send(200, {"id": Term(int(body.get("cols", 80)), int(body.get("rows", 24))).id})
+        if u.path.startswith("/api/term/"):
+            t = TERMS.get(int(body.get("id", 0)))
+            if not t:
+                return self._send(404, {"error": "unknown terminal"})
+            op = u.path.rsplit("/", 1)[1]
+            if op == "input":
+                t.write(base64.b64decode(body.get("data", "")))
+            elif op == "resize":
+                t.resize(int(body.get("cols", 80)), int(body.get("rows", 24)))
+            elif op == "close":
+                t.close()
+            return self._send(200, {})
         if u.path == "/api/psql":
             return self._send(200, run_psql(body))
         self._send(404, {"error": "not found"})
@@ -529,4 +644,6 @@ if __name__ == "__main__":
     try:
         main()
     finally:
+        for _t in list(TERMS.values()):
+            _t.close()
         PROXY.stop()
