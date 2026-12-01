@@ -310,6 +310,7 @@ spec:
   instances: 1
   imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: 17 }
   postgresql:
+    parameters: { checkpoint_timeout: 30s }       # short, so a base backup does not idle for minutes waiting for a checkpoint
     pg_hba:
       - local replication all peer map=local      # lets Klio stream WAL locally; WAL is streamed, not archived
   plugins:
@@ -328,6 +329,8 @@ metadata: { name: pg-barman }
 spec:
   instances: 1
   imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: 17 }
+  postgresql:
+    parameters: { checkpoint_timeout: 30s }       # short, so a base backup does not idle for minutes waiting for a checkpoint
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true                          # WAL goes out through archive_command, one 16 MB segment at a time

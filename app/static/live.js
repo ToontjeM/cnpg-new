@@ -62,7 +62,7 @@ const Live = (() => {
     else {
       lines.push(`PostgreSQL ${p.image}`);
       const r = c && p.role === "replica" ? (c.repl || []).find((x) => x.app === p.name) : null;
-      if (p.ready && r) lines.push(`${r.sync && r.sync !== "async" ? "sync" : "async"} · lag ${r.lag >= 1048576 ? (r.lag / 1048576).toFixed(1) + " MiB" : r.lag >= 1024 ? Math.round(r.lag / 1024) + " KiB" : (r.lag | 0) + " B"}`);
+      if (p.ready && r) lines.push(`${r.sync || "async"} · lag ${r.lag >= 1048576 ? (r.lag / 1048576).toFixed(1) + " MiB" : r.lag >= 1024 ? Math.round(r.lag / 1024) + " KiB" : r.lag > 0 ? (r.lag | 0) + " B" : r.rlag ? r.rlag + " ms" : "0 B"}`);
       else if (p.ready && p.role === "primary" && c && c.wal) lines.push(`LSN ${c.wal}`);
       else if (!p.ready) lines.push(p.deleting ? "shutting down" : p.status || "starting");
       if (p.restarts) lines.push(`${p.restarts} restart${p.restarts > 1 ? "s" : ""}`);
@@ -106,16 +106,26 @@ const Live = (() => {
     items.forEach((p, i) => { if (p.name) idx[p.name] = i; });
     const prim = real.find((p) => p.role === "primary" && p.ready && !p.deleting && !isFenced(c, p));
     const reps = real.filter((p) => p.role === "replica" && p.ready && !p.deleting && !isFenced(c, p));
-    [["rw", prim], ["ro", reps.length], ["r", prim || reps.length]].forEach(([s, active], i) => S.push(pill(150 + i * 130, y0 + 4, 116, `${c.name}-${s}`, !!active)));
-    if (prim && idx[prim.name] != null) A.push(arrow(`M208 ${y0 + 28} L${cxOf(idx[prim.name])} ${py - 1}`, COAL, false, 1.8));
-    reps.forEach((r) => { if (idx[r.name] != null) A.push(arrow(`M338 ${y0 + 28} L${cxOf(idx[r.name])} ${py - 1}`, SLATE, false, 1.3)); });
-    // the writer and the pooler in front of the services (only the main cluster has them)
+    const SVC_X = 300, SVC_W = 116, SVC_GAP = 130, rwC = SVC_X + SVC_W / 2, roC = SVC_X + SVC_GAP + SVC_W / 2;
+    [["rw", prim], ["ro", reps.length], ["r", prim || reps.length]].forEach(([s, active], i) => S.push(pill(SVC_X + i * SVC_GAP, y0 + 4, SVC_W, `${c.name}-${s}`, !!active)));
+    if (prim && idx[prim.name] != null) A.push(arrow(`M${rwC} ${y0 + 28} L${cxOf(idx[prim.name])} ${py - 1}`, COAL, false, 1.8));
+    reps.forEach((r) => { if (idx[r.name] != null) A.push(arrow(`M${roC} ${y0 + 28} L${cxOf(idx[r.name])} ${py - 1}`, SLATE, false, 1.3)); });
+    // the writer and the pooler in front of the services (only the main cluster has them). The writer's arrow follows the host it
+    // really connects to: through the pooler, or around it straight to -rw
     const app = st.pods.find((p) => p.kind === "app" && p.ready && c.name === "pg-main");
-    if (app) { S.push(pill(10, y0 + 4, 104, "app-writer", true, GREEN)); A.push(arrow(`M114 ${y0 + 16} L148 ${y0 + 16}`, GREEN, true, 1.8)); }
     const pooler = st.poolers.find((x) => x.cluster === c.name), poolPods = pooler ? st.pods.filter((p) => p.kind === "pooler" && p.cluster === pooler.name && p.ready) : [];
+    const viaPool = !!(app && pooler && st.app && st.app.host === pooler.name);
     if (pooler) {
-      S.push(pill(560, y0 + 4, 130, pooler.name + ` ×${poolPods.length}`, poolPods.length > 0, TEAL));
-      if (poolPods.length && prim && idx[prim.name] != null) A.push(arrow(`M625 ${y0 + 28} Q625 ${y0 + 70} ${cxOf(idx[prim.name]) + 22} ${py - 1}`, TEAL, true, 1.4));
+      S.push(pill(140, y0 + 4, 128, pooler.name + ` ${poolPods.length}/${pooler.instances} ready`, poolPods.length > 0, TEAL));
+      if (poolPods.length) A.push(arrow(`M268 ${y0 + 16} L${SVC_X - 2} ${y0 + 16}`, TEAL, true, 1.6));
+    }
+    if (app) {
+      S.push(pill(10, y0 + 4, 104, "app-writer", true, GREEN));
+      if (viaPool) A.push(arrow(`M114 ${y0 + 16} L138 ${y0 + 16}`, GREEN, true, 1.8));
+      else if (pooler) {
+        A.push(arrow(`M62 ${y0 + 28} L62 ${y0 + 40} L${SVC_X + 24} ${y0 + 40} L${SVC_X + 24} ${y0 + 29}`, GREEN, true, 1.8));
+        S.push(`<text x="72" y="${y0 + 36}" font-size="9.5" fill="${GREEN}">direct to ${esc(c.name)}-rw: not through the pooler</text>`);
+      } else A.push(arrow(`M114 ${y0 + 16} L${SVC_X - 2} ${y0 + 16}`, GREEN, true, 1.8));
     }
     // replication curves
     if (prim && idx[prim.name] != null) {

@@ -96,6 +96,8 @@ def sh(args, timeout=15, stdin=None):
 
 # ═══════════════════════════ live state ═══════════════════════════
 STATE = {"connected": False, "t": 0}
+HOLD = {}         # (ns, cluster, replica) -> last peak replication lag, kept a few seconds so a short burst stays visible
+HOLD_SECS = 8
 PROBES = {}       # "ns/cluster" -> {"t": time, ...}   what Postgres itself says (LSN, replication, archiver)
 STORAGE = {"t": 0}
 wake = threading.Event()
@@ -106,10 +108,27 @@ PROBE_SQL = """SELECT json_build_object(
  'tl', (SELECT timeline_id FROM pg_control_checkpoint()),
  'ver', current_setting('server_version'),
  'repl', (SELECT coalesce(json_agg(json_build_object('app', application_name, 'state', state, 'sync', sync_state,
-          'lag', pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn))), '[]'::json) FROM pg_stat_replication),
+          'lag', pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn),
+          'rlag', (extract(epoch from replay_lag) * 1000)::int)), '[]'::json) FROM pg_stat_replication),
  'arch', (SELECT json_build_object('last', last_archived_wal, 'ok', archived_count, 'failed', failed_count) FROM pg_stat_archiver),
  'rows', (SELECT coalesce(sum(n_live_tup), 0) FROM pg_stat_user_tables),
  'size', pg_database_size(current_database()))"""
+
+
+def hold_lag_peaks(ns, cluster, d):
+    """Replicas catch up in milliseconds, far faster than we sample. Keep the highest lag seen in the last few seconds
+    (bytes behind, and Postgres' own replay_lag in ms) so a burst of writes is visible in the panel instead of always reading 0."""
+    now = time.time()
+    for r in d.get("repl", []):
+        key = (ns, cluster, r["app"])
+        cur = (r.get("lag") or 0, r.get("rlag") or 0)
+        prev = HOLD.get(key)
+        if prev and now - prev["t"] < HOLD_SECS and prev["v"] > cur:
+            cur = prev["v"]
+        else:
+            HOLD[key] = {"v": cur, "t": now}
+        r["lag"], r["rlag"] = cur
+
 
 
 def probe(ns, cluster, pod):
@@ -120,6 +139,7 @@ def probe(ns, cluster, pod):
         try:
             d = json.loads(out.strip().splitlines()[-1])
             d["t"] = time.time()
+            hold_lag_peaks(ns, cluster, d)
             PROBES[f"{ns}/{cluster}"] = d
             return
         except Exception:  # noqa: BLE001
@@ -171,6 +191,19 @@ def ago(ts):
         return ""
     d = max(0, int(time.time() - t))
     return f"{d}s ago" if d < 90 else f"{d // 60}m ago" if d < 5400 else f"{d // 3600}h ago"
+
+
+def app_target(deploys):
+    """Which host the demo's writer application connects to (psql -h <host>, or PGHOST): the pooler or the -rw service."""
+    for d in deploys:
+        if d["metadata"]["namespace"] == NS_DEMO and d["metadata"]["name"] == "app-writer":
+            for c in d["spec"]["template"]["spec"].get("containers", []):
+                env = {e["name"]: e.get("value", "") for e in c.get("env", [])}
+                m = re.search(r"-h\s+([\w.-]+)", " ".join((c.get("command") or []) + (c.get("args") or [])))
+                host = (m.group(1) if m else env.get("PGHOST", "")).split(".")[0]
+                if host:
+                    return {"host": host}
+    return None
 
 
 def build_state():
@@ -300,7 +333,7 @@ def build_state():
              "services": {x["metadata"]["name"] for x in svcs_j}}
     state = {"connected": True, "t": time.time(), "nodes": nodes, "pods": pods, "pvcs": pvcs, "clusters": clusters, "backups": backups,
              "scheduled": sorted(names["sched"]), "poolers": poolers, "servers": servers, "ops": ops,
-             "catalog": sorted(names["catalogs"]), "storage": dict(STORAGE), "_names": names,
+             "catalog": sorted(names["catalogs"]), "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
              "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": int(os.environ.get("RUSTFS_CONSOLE_PORT", "9001"))}}
     state["done"] = content.evaluate_done(state)
     state["blocked"] = content.evaluate_blocked(state)

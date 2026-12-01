@@ -164,14 +164,18 @@ async function resetDemo() {
   const b = $("#reset-btn"); b.disabled = true; b.textContent = "Resetting…";
   const { id } = await api("/api/reset", {});
   const out = h("pre", { class: "psqlout" }, "");
-  const modal = openModal("Reset the demo", "removes clusters, backups, operators and bucket contents", out);
+  const modal = openModal("Reset the demo", "removes clusters, backups, operators and bucket contents. You can close this when it is done", out);
+  modal.lock(true);                                      // closing only makes sense once the reset has finished
   let off = 0, text = "";
-  for (;;) {
-    const r = await api(`/api/job?id=${id}&from=${off}`); text += r.text; off = r.next;
-    out.innerHTML = ansi(text); out.scrollTop = out.scrollHeight;
-    if (r.done) { out.append(document.createTextNode(r.rc === 0 ? "\n✔ Reset complete. Start again in the Platform tab." : `\n✘ Reset failed (exit ${r.rc}).`)); break; }
-    await new Promise((r2) => setTimeout(r2, 500));
-  }
+  try {
+    for (;;) {
+      const r = await api(`/api/job?id=${id}&from=${off}`); text += r.text; off = r.next;
+      out.innerHTML = ansi(text); out.scrollTop = out.scrollHeight;
+      if (r.done) { out.append(document.createTextNode(r.rc === 0 ? "\n✔ Reset complete. Start again in the Platform tab." : `\n✘ Reset failed (exit ${r.rc}).`)); out.scrollTop = out.scrollHeight; break; }
+      await new Promise((r2) => setTimeout(r2, 500));
+    }
+  } catch (e) { out.append(document.createTextNode("\n[lost contact with the demo server] " + e)); }
+  finally { modal.lock(false); }
   b.disabled = false; b.textContent = "Reset the demo"; S.ran = {};
   refresh();
 }
@@ -217,14 +221,18 @@ const ARCH_SVG = (() => {
 
 /* ─────────────── modal ─────────────── */
 function openModal(title, sub, ...body) {
-  const modal = h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === modal) close(); } },
+  let locked = false;                                   // lock(true): ignore Escape, the backdrop and the x until lock(false)
+  const tryClose = () => { if (!locked) close(); };
+  const x = h("button", { class: "modal-x", "aria-label": "Close", onclick: tryClose }, "×");
+  const modal = h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === modal) tryClose(); } },
     h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
-      h("div", { class: "modal-head" }, h("h2", {}, title), h("span", { class: "modal-sub" }, sub), h("button", { class: "modal-x", "aria-label": "Close", onclick: () => close() }, "×")),
+      h("div", { class: "modal-head" }, h("h2", {}, title), h("span", { class: "modal-sub" }, sub), x),
       h("div", { class: "modal-body" }, body)));
-  const onkey = (e) => { if (e.key === "Escape") close(); };
+  const onkey = (e) => { if (e.key === "Escape") tryClose(); };
   function close() { modal.remove(); document.removeEventListener("keydown", onkey); document.body.classList.remove("modal-open"); }
+  function lock(on) { locked = on; x.disabled = on; x.title = on ? "available when the reset is complete" : ""; }
   document.addEventListener("keydown", onkey); document.body.classList.add("modal-open"); document.body.append(modal);
-  return { close, el: modal };
+  return { close, lock, el: modal };
 }
 
 /* ─────────────── SQL console ─────────────── */

@@ -380,3 +380,5 @@ svg.graph text { font-family: var(--sans); }
 .step .blocked { margin: 10px 0 0; padding: 9px 12px; border-left: 3px solid var(--gold); background: color-mix(in srgb, var(--gold) 12%, #fff); border-radius: 0 8px 8px 0; font-size: 13px; line-height: 1.5; }
 .step .blocked a { color: inherit; font-weight: 700; }
 .step.flash { box-shadow: 0 0 0 3px var(--gold); transition: box-shadow .3s; }
+.modal-x[disabled] { opacity: .25; cursor: not-allowed; }
+.modal-x[disabled]:hover { color: var(--mist); }
