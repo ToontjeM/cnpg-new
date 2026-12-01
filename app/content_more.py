@@ -71,8 +71,11 @@ kubectl wait --for=condition=Ready cluster/pg-main --timeout=300s
 kubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole"""},
                 {"id": "5.4", "title": "Rolling restart",
                  "why": "Change of a parameter that needs a restart, or just a restart: the operator restarts the replicas one at a time, "
-                        "then switches over the primary, so the database is never fully down.",
-                 "cmd": "kubectl cnpg restart pg-main\n\nsleep 8\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=600s\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole"},
+                        "then <b>switches over</b> to an updated replica and restarts the old primary last. That is "
+                        "<code>primaryUpdateMethod: switchover</code>, set in step 2.1. The default, <code>restart</code>, restarts the primary in place: "
+                        "the database is down until it has shut down, and with open connections that can take minutes.",
+                 "cmd": "kubectl cnpg restart pg-main\n\nsleep 8\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=600s\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole",
+                 "note": "Watch the <b>Live cluster</b> panel: the replicas restart one by one, then a replica turns gold and becomes the new primary."},
                 {"id": "5.5", "title": "Fence a replica",
                  "why": "A fenced instance has Postgres shut down but the pod stays up, so you can inspect its volume. It is excluded from the services and "
                         "from the cluster's health. Look for the lock in the panel.",
@@ -84,11 +87,22 @@ kubectl get cluster pg-main -o jsonpath='{.metadata.annotations.cnpg\\.io/fenced
                 {"id": "5.6", "title": "Remove the fence",
                  "why": "One command, and the instance catches up from the primary.",
                  "cmd": "kubectl cnpg fencing off pg-main '*'\n\nsleep 4\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=300s\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole"},
-                {"id": "5.7", "title": "Hibernate the cluster",
+                {"id": "5.7", "title": "Fence the primary", "danger": True,
+                 "why": "Fencing the primary is a different story: nothing is promoted. Postgres on the primary shuts down, <b>no failover happens</b>, "
+                        "and applications are interrupted until you lift the fence. Use it only when you must be sure nothing can change data on that pod.",
+                 "cmd": """PRIMARY=$(kubectl get cluster pg-main -o jsonpath='{.status.currentPrimary}')
+kubectl cnpg fencing on pg-main $PRIMARY
+sleep 8
+kubectl logs deploy/app-writer --tail=3""",
+                 "note": "Watch the <b>Live cluster</b> panel: the primary gets its lock, no replica turns gold, and the writer stops writing."},
+                {"id": "5.8", "title": "Lift the primary's fence",
+                 "why": "The same command as before. The primary starts again as the primary, without a failover, and the writer carries on.",
+                 "cmd": "kubectl cnpg fencing off pg-main '*'\n\nsleep 4\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=300s\nkubectl logs deploy/app-writer --tail=3"},
+                {"id": "5.9", "title": "Hibernate the cluster",
                  "why": "The pods are deleted, the volumes stay. The cluster's state is saved in an annotation. The writer will complain: nobody is home.",
                  "cmd": "kubectl cnpg hibernate on pg-main\n\nsleep 8\nkubectl get pods,pvc -l cnpg.io/cluster=pg-main\nkubectl get cluster pg-main -o jsonpath='{.metadata.annotations.cnpg\\.io/hibernation}'; echo",
                  "note": "In the panel the pods are gone and only the dashed volumes remain."},
-                {"id": "5.8", "title": "Wake it up",
+                {"id": "5.10", "title": "Wake it up",
                  "why": "Same data, same identity. The operator starts the primary from its volume and re-attaches the replicas.",
                  "cmd": "kubectl cnpg hibernate off pg-main\n\nsleep 8\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=420s\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole\nkubectl logs deploy/app-writer --tail=3"},
             ],

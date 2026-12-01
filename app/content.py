@@ -90,7 +90,7 @@ REQS = {
     "restore":   (_cluster_exists("pg-restore"), "there is no <code>pg-restore</code> cluster to remove", "4.1"),
     "pitr":      (_cluster_exists("pg-pitr"), "there is no <code>pg-pitr</code> cluster to remove", "4.5"),
     "fenced":    (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["fenced"]), "no instance is fenced", "5.5"),
-    "hibernated": (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["hibernated"]), "<code>pg-main</code> is not hibernated", "5.7"),
+    "hibernated": (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["hibernated"]), "<code>pg-main</code> is not hibernated", "5.9"),
     "klio_op":   (_ops("klio"), "the Klio operator is not installed", "7.1"),
     "klio_cert": (lambda s: {"klio-server-tls", "pg-klio-klio-user"} <= s.get("_names", {}).get("certs_ready", set()), "the Klio certificates are not issued", "7.2"),
     "klio_sec":  (has("secrets", "klio-server-tls"), "the Klio certificates were not copied into the <code>demo</code> namespace", "7.3"),
@@ -108,7 +108,7 @@ NEEDS = {
     "2.2": ["main"], "2.3": ["main"], "2.4": ["main"], "2.5": ["main"], "2.6": ["main"], "2.7": ["main4"], "2.8": ["main", "app"], "2.9": ["main"],
     "3.1": ["main", "store"], "3.2": ["main", "barman", "store"], "3.3": ["bkp_main"], "3.4": ["main", "barman", "store"], "3.5": ["bkp_main"],
     "4.1": ["main", "bkp_main"], "4.2": ["restore"], "4.3": ["main"], "4.4": ["main"], "4.5": ["main", "bkp_main"], "4.6": ["pitr"],
-    "5.1": ["app"], "5.2": ["main"], "5.3": ["main"], "5.4": ["main"], "5.5": ["main"], "5.6": ["fenced"], "5.7": ["main"], "5.8": ["hibernated"],
+    "5.1": ["app"], "5.2": ["main"], "5.3": ["main"], "5.4": ["main"], "5.5": ["main"], "5.6": ["fenced"], "5.7": ["main"], "5.8": ["fenced"], "5.9": ["main"], "5.10": ["hibernated"],
     "6.1": ["main", "catalog"], "6.2": ["main", "catalog"], "6.3": ["main"], "6.4": ["cnpg"],
     "7.1": ["cnpg"], "7.2": ["klio_op", "certmgr"], "7.3": ["klio_cert"], "7.4": ["klio_sec"], "7.5": ["klio_srv", "barman", "store", "catalog"],
     "7.6": ["klio_dbs"], "7.7": ["klio_dbs"], "7.8": ["klio_dbs"], "7.9": ["klio_bkp"], "7.10": ["klio_bkp"], "7.11": ["klio_bkp"],
@@ -262,6 +262,7 @@ spec:
   imagePullPolicy: IfNotPresent
   enableSuperuserAccess: true
   replicationSlots: { highAvailability: { enabled: true } }
+  primaryUpdateMethod: switchover        # a rolling update moves the primary to an updated replica; the default restarts it in place
   postgresql:
     parameters:
       pg_stat_statements.max: "10000"
@@ -421,21 +422,24 @@ kubectl rollout status deploy/app-writer --timeout=120s""",
 kubectl get cluster pg-main -o jsonpath='{{.status.conditions[?(@.type=="ContinuousArchiving")].message}}'; echo""",
                  "note": "In the <b>Live cluster</b> panel a gold line runs from the primary to S3: that is the WAL archive."},
                 {"id": "3.2", "title": "Take a backup", "done": backup_done("pg-main", "barman"),
-                 "why": "A <code>Backup</code> object asks the plugin for a base backup. Online, no downtime. Watch the red line in the <b>Live cluster</b> panel: that is the base backup on its way to S3.",
+                 "why": "A <code>Backup</code> object asks the plugin for a base backup. Online, no downtime. Every run creates a new one (<code>generateName</code>), "
+                        "so you can take as many as you like. Watch the red line in the <b>Live cluster</b> panel: that is the base backup on its way to S3.",
                  "note": "The default <code>target</code> is <code>prefer-standby</code>: a replica does the work and the primary is not disturbed. "
                          "On a quiet demo database that backup waits up to <code>archive_timeout</code> (5 minutes) for a WAL segment to close, so we ask the primary, which can switch the segment itself.",
-                 "cmd": """kubectl apply -f - <<'EOF'
+                 "cmd": """BACKUP=$(kubectl create -o name -f - <<'EOF'
 apiVersion: postgresql.cnpg.io/v1
 kind: Backup
-metadata: { name: backup-1 }
+metadata: { generateName: backup- }      # a fresh name on every run: run this step again for another backup
 spec:
   cluster: { name: pg-main }
   method: plugin
   target: primary                    # the default is prefer-standby, see the note below
   pluginConfiguration: { name: barman-cloud.cloudnative-pg.io }
 EOF
+)
+echo "Created $BACKUP"
 
-kubectl wait --for=jsonpath='{.status.phase}'=completed backup/backup-1 --timeout=300s
+kubectl wait --for=jsonpath='{.status.phase}'=completed $BACKUP --timeout=300s
 
 # a base backup is only restorable once the WAL that ends it is archived: close the segment and wait for it
 SEG=$(kubectl cnpg psql pg-main -- -d app -Atc "select pg_walfile_name(pg_switch_wal())")
@@ -445,7 +449,8 @@ echo "WAL up to $SEG is in the archive"
 kubectl get backup"""},
                 {"id": "3.3", "title": "Describe it",
                  "why": "Where it ran, when it started and stopped, and the begin and end WAL positions that bound the backup.",
-                 "cmd": "kubectl get backup backup-1 -o yaml | sed -n '/^status:/,$p'"},
+                 "cmd": "kubectl get $(kubectl get backup -o name --sort-by=.metadata.creationTimestamp | tail -1) -o yaml | sed -n '/^status:/,$p'",
+                 "note": "This describes the most recent backup. Take more in step 3.2 and run this again to compare."},
                 {"id": "3.4", "title": "Backups on a schedule", "done": has("sched", "daily-backup"),
                  "why": "<code>ScheduledBackup</code> takes a backup on a cron schedule (six fields: seconds first). Retention is a property of the "
                         "ObjectStore: <code>30d</code> here.",
