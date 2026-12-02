@@ -366,16 +366,25 @@ spec:
         - bash
         - -c
         - |
+          # one line per attempt: the result, then the counters since this pod started (down = seconds since the last
+          # successful write, gap = the last outage of 2 s or more, max = the longest outage so far)
+          fmt() { printf '%d.%d' $(($1 / 1000)) $(($1 % 1000 / 100)); }
+          ok=0; failed=0; gap=0; max=0; last=$(date +%s%3N)
           while true; do
             r=$(timeout 5 psql -qAt -U app -d app -c "SET statement_timeout = '3s'" -c "INSERT INTO events(src, payload) VALUES ('app', md5(random()::text)) RETURNING (SELECT count(*) FROM events) || ' rows, written on ' || inet_server_addr()" 2>&1 | tail -1)
-            echo "$(date +%T)  ${r:-write failed: no answer in 5 s}"
+            now=$(date +%s%3N); d=$((now - last)); [ $d -gt $max ] && max=$d
+            case "$r" in
+              *"written on"*) ok=$((ok + 1)); [ $d -ge 2000 ] && gap=$d; last=$now; d=0 ;;
+              *) failed=$((failed + 1)); r="${r:-write failed: no answer in 5 s}" ;;
+            esac
+            echo "$(date +%T)  $r  ok=$ok failed=$failed down=$(fmt $d) gap=$(fmt $gap) max=$(fmt $max)"
             sleep 0.5
           done
 EOF
 
 kubectl rollout status deploy/app-writer --timeout=120s
 sleep 4; kubectl logs deploy/app-writer --tail=5""",
-                 "note": "Every line is one committed write and the IP of the pod that took it. The IP changes when the primary changes."},
+                 "note": "Every line is one attempt: a committed write and the IP of the pod that took it, or the error. The numbers at the end are counted since this pod started: <code>failed</code> counts attempts, not lost writes (an insert that timed out may still have committed), <code>down</code> is the time since the last successful write, <code>gap</code> the last outage of 2 s or more. The Live cluster panel shows them under the app-writer pill."},
                 {"id": "2.6", "title": "Scale out: add a replica", "done": healthy("pg-main", 4),
                  "why": "<code>Cluster</code> supports the <code>scale</code> subresource, so plain <code>kubectl scale</code> works. "
                         "The operator takes a base backup of the primary and starts a fourth instance from it.",

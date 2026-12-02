@@ -107,6 +107,7 @@ config.env         versions, names, ports, demo credentials
 kind-config.yaml   1 control plane, 3 postgres nodes, 1 tainted Klio node
 manifests/         what provisioning applies (bucket creation job)
 app/server.py      the server: runs commands, polls the cluster, SQL console
+app/writer.py      parses the app-writer's counter line (pure; checked by app/check.py)
 app/content.py     tabs 1-4: the narrative and the command of every step
 app/content_more.py  tabs 5-7
 app/reset.sh       what the Reset button runs

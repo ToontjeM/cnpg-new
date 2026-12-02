@@ -60,6 +60,7 @@ echo "New primary: $(kubectl get cluster pg-main -o jsonpath='{.status.currentPr
 kubectl wait --for=condition=Ready cluster/pg-main --timeout=300s
 echo; kubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole
 echo; echo "Writes that failed or stalled during the failover:"; kubectl logs deploy/app-writer --since=90s | grep -v 'written on' | head -5
+echo; echo "writer counters (since the writer started):"; kubectl logs deploy/app-writer --tail=1
 echo; echo "And now:"; kubectl logs deploy/app-writer --tail=3""",
                  "note": "A few writes may have failed or stalled for a moment. None that were acknowledged are lost: a synchronous replica had them."},
                 {"id": "5.3", "title": "Switchover: promote a replica on purpose",
@@ -68,14 +69,15 @@ echo; echo "And now:"; kubectl logs deploy/app-writer --tail=3""",
 kubectl cnpg promote pg-main $TARGET
 kubectl wait --for=jsonpath='{.status.currentPrimary}'=$TARGET cluster/pg-main --timeout=120s
 kubectl wait --for=condition=Ready cluster/pg-main --timeout=300s
-kubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole"""},
+kubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole
+echo; echo "writer counters (since the writer started):"; kubectl logs deploy/app-writer --tail=1"""},
                 {"id": "5.4", "title": "Rolling restart",
                  "why": "Change of a parameter that needs a restart, or just a restart: the operator restarts the replicas one at a time, "
                         "then <b>switches over</b> to an updated replica and restarts the old primary last. That is "
                         "<code>primaryUpdateMethod: switchover</code>, set in step 2.1. The default, <code>restart</code>, restarts the primary in place: "
                         "the database is down until it has shut down, and with open connections that can take minutes.",
-                 "cmd": "kubectl cnpg restart pg-main\n\nsleep 8\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=600s\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole",
-                 "note": "Watch the <b>Live cluster</b> panel: the replicas restart one by one, then a replica turns gold and becomes the new primary."},
+                 "cmd": "kubectl cnpg restart pg-main\n\nsleep 8\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=600s\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole\necho; echo \"writer counters (since the writer started):\"; kubectl logs deploy/app-writer --tail=1",
+                 "note": "Watch the <b>Live cluster</b> panel: the replicas restart one by one, then a replica turns gold and becomes the new primary. Compare the writer's <code>gap</code> with the failover in 5.2 and the switchover in 5.3."},
                 {"id": "5.5", "title": "Fence a replica",
                  "why": "A fenced instance has Postgres shut down but the pod stays up, so you can inspect its volume. It is excluded from the services and "
                         "from the cluster's health. Look for the lock in the panel.",

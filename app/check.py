@@ -12,6 +12,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import content  # noqa: E402
+import writer  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -30,6 +31,34 @@ def version_copies():
     for f in sorted(set(files) - skip):
         text = open(f, encoding="utf-8", errors="replace").read()
         out += [f"{os.path.relpath(f, ROOT)} types the image tag {tag}: take it from config.env" for tag in tags if re.search(rf"(?<![\d.]){re.escape(tag)}(?![\d])", text)]
+    return out
+
+
+def writer_problems():
+    """The writer's counter line: the parser cases, and the one unavoidable copy of the format (step 2.5 prints it, writer.py reads it)."""
+    out = []
+    ok_line = "12:00:01  100001 rows, written on 10.244.1.9  ok=5 failed=0 down=0.0 gap=0.0 max=0.6"
+    bad_line = "12:00:09  psql: error: connection refused  ok=5 failed=3 down=7.4 gap=0.0 max=7.4"
+    cases = [("a success line", writer.parse_line(ok_line), {"ok": 5, "failed": 0, "down": 0.0, "gap": 0.0, "max": 0.6}),
+             ("a failure line", writer.parse_line(bad_line), {"ok": 5, "failed": 3, "down": 7.4, "gap": 0.0, "max": 7.4}),
+             ("a line without counters", writer.parse_line("12:00:01  100001 rows, written on 10.244.1.9"), None),
+             ("a truncated line", writer.parse_line("12:00:01  x  ok=5 failed=3 down=7."), None),
+             ("nothing", writer.parse_line(""), None)]
+    out += [f"writer.parse_line gives {got} for {name}, expected {want}" for name, got, want in cases if got != want]
+    fresh, stale = {"line": bad_line, "since": 100.0}, {"line": ok_line, "since": 100.0}
+    v = writer.view(fresh, 105.0)
+    if not v or v["state"] != "down":
+        out.append("a fresh line with down=7.4 must be state down")
+    v = writer.view({"line": ok_line, "since": 100.0}, 105.0)
+    if not v or v["state"] != "writing":
+        out.append("a fresh line with down=0.0 must be state writing")
+    if writer.view(stale, 100.0 + writer.STALE_AFTER + 1) is not None:
+        out.append("a line that has not changed for longer than STALE_AFTER must give no state")
+    if writer.advance({"line": ok_line, "since": 100.0}, ok_line, 150.0)["since"] != 100.0 or writer.advance({"line": ok_line, "since": 100.0}, bad_line, 150.0)["since"] != 150.0:
+        out.append("writer.advance must move `since` only when the line changes")
+    cmd = next((s["cmd"] for t in content.all_tabs() for s in t["steps"] if s["id"] == "2.5"), "")
+    echo = next((l for l in cmd.splitlines() if 'echo "$(date +%T)' in l), "")      # the line the writer prints for every attempt
+    out += [f"step 2.5 does not print {k}= on its per-attempt line, which app/writer.py reads" for k in writer.KEYS if f"{k}=" not in echo]
     return out
 
 
@@ -52,6 +81,7 @@ def problems():
     out += [f"tab {t.get('id', '?')} lacks {sorted({'id', 'nav', 'icon', 'eyebrow', 'title', 'lede', 'concepts', 'docs', 'steps'} - t.keys())}"
             for t in tabs if {"id", "nav", "icon", "eyebrow", "title", "lede", "concepts", "docs", "steps"} - t.keys()]
     out += version_copies()
+    out += writer_problems()
     return out, len(steps), len(tabs)
 
 

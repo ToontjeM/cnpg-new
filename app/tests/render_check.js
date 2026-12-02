@@ -144,6 +144,17 @@ scenario("resetState(): off on a fresh platform, on once the demo created someth
   must(ctx.__reset({ ...fresh, leftovers: true }).enabled === true, "leftovers must be on");
   must(ctx.__reset({ ...fresh, connected: false }).enabled === false && /not reachable/.test(ctx.__reset({ connected: false }).why), "unreachable must be off with a reason");
 });
+scenario("app-writer text: writing, no writes for N s, nothing when the sample is missing; never the word lost", () => {
+  const app = pg("app-writer-5d7c9", "", { kind: "app", sub: "", role: "" });
+  const html = (w) => render(base({ writer: w, clusters: [cluster()], pods: [...three(), app] })).staticHtml;
+  const good = html({ state: "writing", ok: 50, failed: 0, down: 0, gap: 0, max: 0.6 });
+  must(/writer · writing/.test(good) && !/last outage/.test(good), "a healthy writer must say writing and no last outage");
+  const down = html({ state: "down", ok: 50, failed: 3, down: 7.4, gap: 0, max: 7.4 });
+  must(/no writes for 7 s/.test(down) && !/lost/i.test(down.replace(/not a lost write/, "")), "a down writer must say no writes for 7 s and never lost");
+  must(/3 failed write attempts/.test(down), "failed attempts must show in the cluster footer");
+  must(/last outage 7\.2 s/.test(html({ state: "writing", ok: 90, failed: 4, down: 0, gap: 7.2, max: 7.2 })), "the last outage must show once there was one");
+  must(!/writer ·/.test(html(null)), "no sample, no text");
+});
 scenario("recorded fixtures draw without throwing", () => {
   if (!fs.existsSync(FIX)) return;
   for (const f of fs.readdirSync(FIX).filter((x) => x.endsWith(".json"))) {

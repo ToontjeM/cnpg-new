@@ -121,6 +121,18 @@ const Live = (() => {
     return newest === p && Date.now() - new Date(p.created) < 120000;
   }
 
+  /* What the app-writer reports about its own writes (step 2.5 prints it; the server sends `writer`, or null when the line is missing or stale).
+     Two short lines inside the cluster frame, left of the service arrows. "down" is shown as "no writes for N s", never as "lost":
+     acknowledged writes are not lost, a timed-out insert may even have committed. Details are in the tooltip. */
+  function writerText(w, y) {
+    if (!w) return "";
+    const down = w.state === "down";
+    const tip = `since the writer pod started: ${w.ok} writes, ${w.failed} failed attempts, longest outage ${w.max} s. A failed attempt is not a lost write: an insert that timed out may still have committed.`;
+    return `<g><title>${esc(tip)}</title>` +
+      `<text x="14" y="${y}" font-size="10" font-weight="600" fill="${down ? CORAL : GREEN}">writer · ${down ? `no writes for ${Math.round(w.down)} s` : "writing"}</text>` +
+      (w.gap > 0 ? `<text x="14" y="${y + 12}" font-size="10" fill="${SLATE}">last outage ${w.gap} s</text>` : "") + `</g>`;
+  }
+
   /* ── one cluster band ── */
   function drawCluster(c, ci, st, S, A, wanted) {
     const y0 = ci * BAND + 8;
@@ -156,6 +168,7 @@ const Live = (() => {
     }
     if (app) {
       S.push(pill(10, y0 + 4, 104, "app-writer", true, GREEN));
+      S.push(writerText(st.writer, y0 + 77));
       if (viaPool) A.push(arrow(`M114 ${y0 + 16} L138 ${y0 + 16}`, GREEN, true, 1.8));
       else if (pooler) {
         A.push(arrow(`M62 ${y0 + 28} L62 ${y0 + 40} L${SVC_X + 24} ${y0 + 40} L${SVC_X + 24} ${y0 + 29}`, GREEN, true, 1.8));
@@ -240,6 +253,7 @@ const Live = (() => {
     if (c.rows != null) bits.push(fmtN(c.rows) + " rows");
     if (c.arch && c.method === "barman") bits.push(`archived ${c.arch.ok}` + (c.arch.failed ? ` (${c.arch.failed} failed)` : ""));
     if (c.fenced.length) bits.push("fenced " + c.fenced.join(","));
+    if (app && st.writer && st.writer.failed) bits.push(`${st.writer.failed} failed write attempts`);
     S.push(`<text x="${cx0 + 14}" y="${y0 + 44 + ph + 116}" font-size="10.5" fill="${SLATE}">${esc(bits.join(" · "))}</text>`);
   }
 

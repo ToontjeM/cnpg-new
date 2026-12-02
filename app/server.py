@@ -30,6 +30,7 @@ import urllib.request
 import urllib.error
 
 import content
+import writer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEMO = os.path.dirname(HERE)
@@ -86,6 +87,17 @@ class Proxy:
                     time.sleep(0.3)         # the API server answers 5xx for a moment while CRDs are re-created: try once more
                     continue
                 raise
+
+    def get_text(self, path, timeout=3):
+        """A plain-text read (a pod's log). Any error, a pod that is still starting included, is None: the caller shows nothing."""
+        base = self.ensure()
+        if not base:
+            return None
+        try:
+            with urllib.request.urlopen(base + path, timeout=timeout) as r:
+                return r.read().decode("utf-8", "replace")
+        except (urllib.error.URLError, OSError):
+            return None
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
@@ -369,6 +381,7 @@ def build_state():
     state = {"connected": True, "t": time.time(), "nodes": nodes, "pods": pods, "pvcs": pvcs, "clusters": clusters, "backups": backups,
              "scheduled": sorted(names["sched"]), "poolers": poolers, "servers": servers, "ops": ops,
              "catalog": sorted(names["catalogs"]), "stores": store_chips(stores_j),
+             "writer": writer.view(WRITER, time.monotonic()),
              "leftovers": bool(servers) or bool(names["secrets"] & {"klio-server-tls", "klio-dr-tls", "klio-server-ca"}), "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
              "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": int(os.environ.get("RUSTFS_CONSOLE_PORT", "9001"))}}
     state["done"] = content.evaluate_done(state)
@@ -377,6 +390,30 @@ def build_state():
 
 
 SLOW_STATE_SECS = 2.0
+WRITER = {}       # the last counter line of the writer pod: {"pod", "line", "since"}; the poller fills it, build_state only reads it
+
+
+def read_writer(pod):
+    """The writer's last log line (step 2.5 ends every line with its counters). Runs in the pool, never in the request path."""
+    global WRITER
+    text = PROXY.get_text(f"/api/v1/namespaces/{NS_DEMO}/pods/{pod}/log?container=writer&tailLines=1")
+    line = (text or "").strip().splitlines()[-1] if (text or "").strip() else ""
+    if not line:
+        WRITER = {}
+        return
+    prev = WRITER if WRITER.get("pod") == pod else None
+    WRITER = {**writer.advance(prev, line, time.monotonic()), "pod": pod}
+
+
+def forget_writer():
+    global WRITER
+    WRITER = {}
+
+
+def writer_pod(st):
+    """The newest ready, non-deleting app-writer pod of a snapshot, or None."""
+    pods = [p for p in st.get("pods", []) if p["kind"] == "app" and p["ready"] and not p["deleting"]]
+    return max(pods, key=lambda p: p.get("created") or "")["name"] if pods else None
 
 
 def publish(st):
@@ -398,7 +435,7 @@ def refresh_state():
 
 
 def poller():
-    last_probe = last_store = 0
+    last_probe = last_store = last_writer = 0
     last_error = None
     while True:
         try:
@@ -414,6 +451,13 @@ def poller():
                         pod = next((p for p in st["pods"] if p["name"] == c["primary"] and p["ready"] and not p["deleting"]), None)
                         if pod:
                             pool.submit(probe, c["ns"], c["name"], c["primary"])
+            if now - last_writer > 2:
+                last_writer = now
+                wp = writer_pod(st)
+                if wp:
+                    pool.submit(read_writer, wp)
+                else:
+                    forget_writer()
             if now - last_store > 6:
                 last_store = now
                 pool.submit(probe_storage, st)
