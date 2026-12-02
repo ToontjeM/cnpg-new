@@ -1,0 +1,264 @@
+# Ideas for improvement
+
+Ideas for CloudNativePG Studio, built from Stephen's comments in `COMMENTS.md`. `COMMENTS.md` keeps the evidence (what was seen, what was checked in the code); this file keeps the ideas, in the order I suggest building them. Nothing here is built. When an idea is built, describe it in the commit and the README, then delete its section here and the comment sections it came from (`COMMENTS.md`, appendix).
+
+Written on the branch that was active when it was made (`Stephen_test`), as `CLAUDE.md` asks. How to build them, merged into work packages: `Implementation plan.md`. The plan of each idea lives in `plans/<Idea_name>/README.md` and each idea has a maturity level; the rules are in `CLAUDE.md` ("Ideas, plans and their maturity"). Sizes are my estimates, not measured: S under an hour, M a few hours, L a day or more. **verified** means read in the code or run on this machine on 2026-12-02; **not verified** says what is still open.
+
+| # | Idea | Kind | Size | From comments | Needs a decision | Plan maturity |
+| :-- | :-- | :-- | :-- | :-- | :-- | :-- |
+| 1 | Make the page follow the cluster: visible age, ordered refreshes, a fresh snapshot after a run | Fix | S to M | #7 #10 #12 #13 #14 #19 #25 #27 | No | Low |
+| 2 | Quick fixes in the Live graph: Klio box state, arrow legend, progress during a long step | Fix | S | #28 #29 #25 | #29 | Low |
+| 3 | Setup that fails loudly: `age` optional, no inherited `KUBECONFIG`, `reset.sh` reports timeouts | Fix | S | #1 #3 #7 | No | Low |
+| 4 | A step shows proof, not a claim: PITR check, one meaning for "done" | Fix | S | #21 #26 | No | Low |
+| 5 | Versions in one place (`config.env`) | Refactor | M | #8 #23 | No | Low |
+| 6 | The step card: YAML and SQL in their own editor, colored commands, a second title | Feature | L | #4 #30 #31 #20 | Yes | Low |
+| 7 | The Live graph shows more: ObjectStore chip, Prometheus, links to the UIs, machine stats | Feature | M to L | #9 #15 #17 #18 | Yes | Low |
+| 8 | Availability tab shows failed writes and the real outage time | Feature | M | #22 | Yes | Low |
+| 9 | Reset button: top left, only when there is something to reset, a stronger confirm | Feature | S | #5 #6 | Yes | Low |
+| 10 | Bash console that does not block the screen | Feature | S to M | #2 | Yes | Low |
+| 11 | Start on PostgreSQL 17, upgrade to 18, and prove a new feature | Feature | L | #23 #24 | Yes | Low |
+| 12 | Fix the dangling `../cnpg` reference in the docs | Docs | S | Part 5 of `COMMENTS.md` | Yes (which folder) | Low |
+| 13 | Bring the modern demo's best graph ideas into the Live graph (writer states and numbers, disk badge, CPU, operator status words, events card) | Feature | M to L, in five phases | Part 5 of `COMMENTS.md`, #22 #18 #28 | Yes | Low |
+
+Dependencies: 5 before 11. 6 is one change to the card in `app/static/app.js`, do not split it across branches. 7 shares the Platform strip and `build_state()`, build its four parts in one pass. 9 includes the gate (enable Reset only when there is something to reset), which is what makes a top-left button safe. Rule 3 of `CLAUDE.md` (no new dependency without a written reason and Stephen's yes) applies to 6 and 7.
+
+---
+
+## 1. Make the page follow the cluster
+
+**Kind and size.** Fix, S to M. First in the list: the demo's main promise is that the graph shows what Kubernetes does.
+
+**The problem.** The page (greyed steps, Live graph) stops following the cluster until something forces a refresh. Running any step, even a read-only one, makes it current. Eight reports: after Reset (1.3, 1.4), after 1.7 (2.1), the scale-out (2.6), the pooler arrow (2.8), the major upgrade (6.2), tab 7 (every Klio step), and twice "it waits for `cnpg status`".
+
+**What is known (verified).** The server snapshot was fresh and correct each time I looked (every 1.5 s, answered in about 2 ms). The blocking rules and the drawing code are right (a headless run of `live.js` on the real state drew correctly). A run adds an extra refresh the timers do not: `wake.set()` on the server and `markSteps(); refresh();` in the page.
+
+**Not verified.** The root cause. I never saw the page stuck.
+
+**The idea, in order.**
+
+1. **Make it visible** (S). Log poll failures and any `build_state()` over 2 s to `state/ui.log` (one line per change, not per poll). Turn the Live header dot amber when the snapshot is older than 3 s, with the age in the tooltip. Today the dot beats green even on old data.
+2. **Order the refreshes** (S). Number each `refresh()` and drop an answer older than the one already applied. After a run ends, ask for a fresh snapshot (`/api/state?fresh=1` rebuilds on the spot) and gate from that, not from the state held before the run.
+3. **Refresh on `focus` and `visibilitychange`**, and add a "Refresh now" action (S).
+4. **A click on a blocked Run shows the reason** (S). The reason is known and only appears as a hover tooltip today.
+5. **Server side** (S to M). `Proxy.get()` retries once on 5xx and treats a missing CRD group as an empty list. It raises on anything but 403 and 404 today, which can fail the whole `build_state()` while CRDs are being re-created.
+6. **Drop a completed join job** from the graph when its instance is ready, instead of after two minutes (S).
+
+**What it takes.** `app/static/app.js` (`refresh`, `markSteps`, run handler), `app/static/live.js` (header dot), `app/server.py` (`Proxy.get`, `poller`, a route parameter).
+
+**From the modern demo (idea 13).** It polls the graph every 2.5 s and every second while a step runs, instead of one fixed cadence, and keeps a recorded snapshot (`app/tests/fixtures/snapshot_replay.json`) that its tests replay through the drawing code. A recorded snapshot of the stuck moment would turn this bug into a test.
+
+**Done when.** Scale out to 4, run the pooler step and run tab 7 without ever running a status step, and the graph and the Run buttons follow within about 3 s. Before building, run the one-line console check in `COMMENTS.md` Part 2 the next time it freezes, so the fix matches the cause.
+
+## 2. Quick fixes in the Live graph
+
+**Kind and size.** Fix, S. Three small things.
+
+**Klio box (#28).** The "KLIO SERVER" box is drawn gold as soon as the pod exists, healthy or not (`app/static/live.js` lines 155-163); only a corner dot turns green. Gold also means "starting" elsewhere in the graph. Idea: drive the box from the pod state like the PostgreSQL pods (dashed gold and "STARTING" while not ready, a normal solid frame in the Klio teal when ready). I checked: the pod was ready and the dot green while the box was gold.
+
+**Arrow colors (#29).** The Klio arrow is teal and the Barman arrow dark gold, on purpose: different mechanism (Barman archives per segment, Klio streams continuously). Idea: keep both and add a legend line ("gold: archived per segment, teal: streamed continuously"). Different line styles (dashed bursts against a continuous flow) show the real difference and cost more; decide whether you want them.
+
+**Progress in a long step (#25).** Step 6.2 waits silently, up to 15 minutes (`--timeout=900s`). Idea: print the cluster phase and the upgrade job every 10 s in the step output, time one real run and write the duration in the `note`. Not verified: how long it takes on this machine.
+
+**What it takes.** `app/static/live.js`; the 6.2 command in `app/content_more.py`. Run step 6.2 against a live cluster to prove the output.
+
+## 3. Setup that fails loudly
+
+**Kind and size.** Fix, S.
+
+- **`age` optional (#1).** `age` is only used for the Klio encryption key (`00-provision.sh` lines 46-53), yet a missing `age` stops provisioning for everyone (line 10, `die "age is required"`). Idea: skip the Klio key with a warning and let step 7.x say how to create it. Later, make the key a visible step in tab 7, or create it in a one-off container. Not verified: whether Klio accepts a key format other than Age.
+- **No inherited `KUBECONFIG` (#3).** `app/server.py` line 38 lets an exported `KUBECONFIG` win over `state/kubeconfig`. On this machine the shell exports one that points at another project, so `python3 app/server.py` by hand reads the wrong cluster. Idea: always use `state/kubeconfig` (or require `DEMO_KUBECONFIG`); `app/reset.sh` has the same pattern.
+- **`reset.sh` reports timeouts (#7).** The operator delete runs as `... --timeout=180s >/dev/null 2>&1 && ok`, so a timeout or a stuck CRD is silent and 1.3 may apply on top of terminating CRDs. Idea: say so.
+
+**What it takes.** `00-provision.sh`, `README.md` (prerequisites list), `app/server.py`, `app/reset.sh`, `lib.sh`. Rule 1 of `CLAUDE.md`: provisioning must still end with the UI answering on :8090, safe to re-run.
+
+## 4. A step shows proof, not a claim
+
+**Kind and size.** Fix, S.
+
+**PITR proof (#21).** Step 4.5 says "Both orders are back, to the second", but only prints the table; its `done` is only `healthy("pg-pitr")`. Idea: print a verdict, for example `select count(*) = 2 and max(ts) <= '$TARGET' as recovered_ok from orders`, and the contrast (`pg-main` has 0 orders now). Keep `done` as it is, so the poller gets no new probe. The modern demo has a stronger model (Part 5 of `COMMENTS.md`): 1,000 rows with reserved ids, and the exact counts recovered and on the source as proof.
+
+**One meaning for "done" (#26).** 24 of 55 steps have a `done` derived from the cluster (survives a reload). The other 31 show "ran", kept in page memory only, with the same green dot. Idea: make the two look different on purpose (filled dot and "done" against a hollow ring and "ran"), with a legend per tab, and decide whether read-only steps count toward the tab tick. Giving every step a `done` would mean inventing checks (4.4 leaves nothing to check), which `app/CLAUDE.md` forbids.
+
+**What it takes.** The 4.5 command in `app/content.py`; `app/static/app.js` and `app/static/base.css` for the dot. Run 4.5 in the UI.
+
+## 5. Versions in one place
+
+**Kind and size.** Refactor, M.
+
+**The problem (#8, #23).** The PostgreSQL versions 16.4, 16.8 and 17.5 are typed in step 1.6, 6.1, 6.2, the Klio manifests and `PG_IMAGES` (`CLAUDE.md`, "What the code does not show"). Changing one means changing all, or the nodes pull an image during the demo. They are also old minors; 17.11 and 18.4 exist on ghcr.io (checked), and I found no stated reason for starting on 16.
+
+**Idea.** Settings in `config.env` (`PG_FROM_MAJOR`, `PG_FROM_MINOR`, `PG_TO_MINOR`, `PG_TO_MAJOR`), read by `app/content.py` and used to build `PG_IMAGES`. It also fixes the `config.env` regex trap (only `NAME="${NAME:-value}"` lines are visible to Python). After this, idea 11 is a one-line change.
+
+**What it takes.** `config.env`, `app/content.py`, `app/content_more.py`, `00-provision.sh`, README. `python3 app/check.py` must stay green; run 1.6, 6.1 and 6.2 in the UI.
+
+## 6. The step card: editor, colors, second title
+
+**Kind and size.** Feature, L. One change to the card in `app/static/app.js`; four wishes.
+
+**YAML and SQL in their own editor, a shell box without `EOF` (#4, #30).** 21 of 55 steps contain a heredoc: 18 YAML (1.6, 1.7, 2.1, 2.5, 2.8, 3.2, 3.4, 4.1, 4.5, 6.1, 7.2, 7.4, 7.5, 7.8, 7.9, 7.10, 7.12, 7.14) and 3 SQL (2.4, 4.3, 4.4). Today each card is one plain `<textarea>`. Constraint: the command shown must be exactly what runs. Hiding the `EOF` would break that, so the idea is: the editor saves `state/manifests/<step id>.yaml` when you press Run, and the shown command is `kubectl apply -f state/manifests/2.8-pooler.yaml`. Nothing is hidden and the file name can be copied. Cost: a file write in `/api/run` (name taken from the step id, never from the browser), so `security-review` first, and `app/reset.sh` must clear the folder. Five heredocs substitute shell values (4.5, 7.8, 7.9, 7.10, 7.12): leave those alone. Highlighting is hand-written (YAML keys, strings, comments, SQL keywords); a library such as CodeMirror needs a vendored bundle and Stephen's yes under rule 3.
+
+**Color on commands (#31).** Three levels: control commands that act on the cluster (`apply`, `patch`, `delete`, `scale`, `kubectl cnpg promote|restart|fencing|hibernate|backup`, `helm upgrade`) strongest; commands that show the consequence (`get`, `describe`, `cnpg status`, `logs`, `wait`, `psql` selects) medium; plumbing (`echo`, `sleep`, `until`, variable assignments, comments) weakest. About 735 command lines in 55 steps, about 78 look like plumbing. A classifier by first words is a heuristic: test it against all lines. A textarea cannot color text, so either an overlay (transparent textarea over a `<pre>`, fragile with scrolling) or a colored read-only view with an Edit button. Start with the read-only view on one tab.
+
+**A second title (#20).** An optional one-line `what` under the story title, for example 4.4 "Oops" with `DELETE FROM orders; pg_switch_wal()`. 55 short texts to write; `check.py` can require the key later. The story titles stay (Stephen likes them).
+
+**What it takes.** `app/static/app.js` (`stepCard`), `app/static/base.css`, `app/content*.py`, `app/server.py` (`/api/run`), `app/reset.sh`, `app/CLAUDE.md` (recipe). Rule 3 (no framework, no CDN) holds.
+
+**From the modern demo (idea 13).** Its highlighter is small and pure: `highlight.js` is 15 lines (YAML keys and comments), `sql.js` is 30 lines (`sqlSegments` splits the text into comment, string, keyword and plain pieces whose texts joined give the input back, so it is easy to test; it escapes first, then adds spans). Its commands pane is read-only, so it does not solve the editable overlay problem. Its own ideas 14 (more color for the important commands) and 15 (YAML and SQL in separate files) are still "to be started" there: the same wishes, no finished design to copy. Its schema and seeds are real `.sql` files under `app/demo/sql/` that are read, diffed and reviewed as files, which is the file-based direction of option 1 above.
+
+**Decide.** Editor via a file in `state/manifests/` or stdin; read-only color view first or the overlay straight away; the second title as one line or a sentence (I suggest one line).
+
+## 7. The Live graph shows more
+
+**Kind and size.** Feature, M to L. Four parts that share the Platform strip and `build_state()`; build them in one pass.
+
+- **ObjectStore chip (#9).** After step 1.7 nothing shows the ObjectStore: the graph draws the S3 box only inside a cluster, and the server hides the stores (`_names` is stripped by `public_state()`). Bucket names `barman-bucket` and `klio-bucket` are typed into `live.js`. Idea: the server sends `stores: [{name, bucket, endpoint}]` with the bucket read from `spec.configuration.destinationPath`, and the strip gets one chip of the existing style. Optional later: draw the S3 box from the store before a cluster exists.
+- **Prometheus (#15).** There is none in the demo (verified): step 2.9 reads the exporter on port 9187 through the API proxy. Idea: one Prometheus pod from one manifest, scraping the pods that expose 9187, shown as a chip with arrows from the instances. kube-prometheus-stack gives a real `PodMonitor` and Grafana but is heavier (image sizes and RAM not measured) and is a new dependency for rule 3. `helm` is already a host prerequisite.
+- **Links to the UIs (#17).** `RUSTFS_CONSOLE_PORT` (9001) reaches the server but nothing exposes it; `kind-config.yaml` publishes only 30432. Idea: a port-forward button in the Platform panel, shown only when the thing runs (`st.ops`). A NodePort needs the cluster re-created. The same for Grafana once it exists.
+- **Machine stats (#18).** Available without a new dependency (checked here): `docker info` (Docker's VM: 18 CPUs and 16.8 GB) and `kubectl get --raw /api/v1/nodes/<node>/proxy/stats/summary` (node and pod CPU and memory; `kubectl top` does not work, there is no metrics-server). Host load comes from `os.getloadavg()`. Idea: a "Machine" strip read by its own poller every 5 s, never inside `build_state()`. Not measured: how long five node calls take.
+
+**What it takes.** `app/server.py`, `app/static/live.js`, `00-provision.sh` or a new step for Prometheus, `manifests/`, `kind-config.yaml` (only for a NodePort), `app/reset.sh` for anything new, README.
+
+**Measured in the modern demo (idea 13), which answers my "not measured":** reading the kubelet stats summary for all pods of a node took about 33 ms (6 instance pods), against 43 ms per pod for a `kubectl exec`. The kubelet refreshes its figures every 10 to 15 s, so it samples every 5 s in a background thread and the snapshot never waits for it. It computes millicores from the delta of `usageCoreNanoSeconds` over the delta of the kubelet's own timestamps, and shows nothing (never an error) on a first sample, a restart or a pod that is missing. It keeps metrics-server disabled. I confirmed on our cluster that the `stats/summary` endpoint answers (node figures); pod-level fields not tried here.
+
+**Decide.** Prometheus alone or the full stack with Grafana; port-forward button or NodePort.
+
+## 8. Availability tab shows failed writes and the real outage time
+
+**Kind and size.** Feature, M.
+
+**The gap (#22).** In tab 5 the writer is a bash loop with no retry; the graph shows an arrow and no numbers, and step 5.2 only greps the log for "write failed". Stephen wants to see how many transactions failed or were retried.
+
+**Idea.** The writer prints `ok= failed= max_gap=` every 5 s; the server reads the last log line of the one `app-writer` pod through the proxy; the graph shows the numbers next to the arrow. Honest meaning with this writer: successful writes, failed attempts, and the longest gap between two successes (the outage the application feels). "Retried" means nothing until the writer retries, so either drop the word or add a real retry loop and count both. The counters reset when the pod restarts (step 2.8 restarts it), so label them "since the writer started". The contrast is the lesson: failover shows a gap and failures, switchover (5.3) close to zero, rolling restart (5.4) somewhere between.
+
+**Reference.** `~/Code/se-demos-k8s-cnpg-modern` has a workload generator with retries, a ledger, states `reconnecting` and `lost` and an "in doubt" rule for a COMMIT that raised (`app/demo/workload/generator.py`, described in `README_DEV.md`; docs read, code not). Copy the idea, not the generator.
+
+**How it shows on the graph there (README, "On the diagram"; idea 13 has the details).** A box per pod with a dot, a state word (connected, reconnecting, lost after 5 s without a success), achieved orders per second, retries and failed, and an arrow that moves only while the rate is above 0. Green, yellow, red. Use the same states and colors on the existing app-writer pill.
+
+**What it takes.** The writer in step 2.5 (`app/content.py`), `app/server.py` (one more small call per poll, cost not measured), `app/static/live.js`, step 5.2 output.
+
+**Decide.** Keep to ok, failed and longest gap, or add a retry to the writer.
+
+## 9. Reset button: where, when, how it asks
+
+**Kind and size.** Feature, S.
+
+- **Where (#5).** Today only on the Intro tab (`app/static/app.js` line 139). Idea: the top bar, left of the brand, a danger button visible on every tab; keep the id `reset-btn` (`resetDemo()` finds it by id).
+- **When (#6).** It is always enabled, even right after provisioning, where a click costs about two minutes (the `empty-buckets` Job pulls `amazon/aws-cli`) for nothing. Idea: enable it only when the cluster holds something the demo created (a `Cluster`, backup, pooler, deployment in `demo`, or an installed operator, plugin or Klio), derived from the state like `done`. Caveat: bucket contents and secrets are not in `/api/state`, so a half-removed demo shows it disabled; add a cheap "dirty" flag or accept `./99-deprovision.sh && ./00-provision.sh`.
+- **How it asks.** Top left is where the eye lands first and Reset wipes everything. The browser `confirm()` is one Enter away. Idea: a small in-page dialog that says what will be removed and needs a click on a red button, not Enter.
+
+**What it takes.** `app/static/index.html`, `app/static/app.js`, `app/static/app.css`; no server change.
+
+**From the modern demo (idea 13).** It has no single Reset. Its header **Delete** menu removes what the demo installed one piece at a time, in a safe order (cluster, plugin, object store, operator), and there is a loop mode that deletes everything and starts again. A piecewise delete would also answer "why Reset on the first run": a piece that does not exist is simply not offered.
+
+## 10. Bash console that does not block the screen
+
+**Kind and size.** Feature, S to M.
+
+**The problem (#2).** The console is a locked modal (`.modal-back`, `position: fixed; inset: 0`, `m.pin(true)`): Escape and a backdrop click do not close it, and the step cards and the Live panel are hidden while it is open. The shell itself is right (the demo's own kubeconfig).
+
+**Idea.** First a Minimize button that collapses it to a bar at the bottom and keeps the shell alive (S). If you want to type and watch the graph together, a docked bottom drawer (about 30% of the height, drag handle) that the page scrolls above (M). The SQL console uses the same `openModal` and would need the same treatment or stay as it is.
+
+**What it takes.** `app/static/app.js` (`openBashConsole`, `openModal`), `app/static/app.css`.
+
+## 11. Start on PostgreSQL 17, upgrade to 18, prove a new feature
+
+**Kind and size.** Feature, L. After idea 5.
+
+**Idea (#23, #24).** `pg-main` starts on 17 (minor update 17.5 to 17.11, a current 17.x) and step 6.2 upgrades 17 to 18. After 6.2, one extra step proves a new feature on the upgraded cluster, for example `select uuidv7();` (fails on 17, works on 18), next to the existing check that the rows are still there. PostgreSQL 18 notes (page fetched, keywords found, not read in full): asynchronous I/O, `uuidv7()`, B-tree skip scan, virtual generated columns, OAuth, and `pg_upgrade` now retains optimizer statistics, which fits the in-place upgrade of 6.2.
+
+**What is possible (checked).** `ghcr.io/cloudnative-pg/postgresql:18.4` exists. PostgreSQL 19 is not usable: the docs page shows a release date of 2026-11-19, but the image does not exist under the tags I tried (`19`, `19.0`, `19beta1` to `19beta3`, `19rc1` all 404; other tag forms not tried). Do not promise 19 until the image exists and the upgrade has been run.
+
+**Not verified.** That CloudNativePG 1.30.1 supports the in-place upgrade to 18, that the Barman Cloud plugin v0.15.1 and Klio v0.0.20 (experimental) work with 18, and that `uuidv7()` is as I read it in the notes. Until tested, keep Klio on 17.5.
+
+**What it takes.** `config.env` (after idea 5), steps 1.6, 6.1, 6.2, the restore and Klio manifests, the intro text, README; run the Upgrades and Klio tabs end to end.
+
+## 12. Fix the dangling `../cnpg` reference
+
+**Kind and size.** Docs, S.
+
+**The problem.** `CLAUDE.md` (line 7) and `README.md` (lines 5 and 28) say the original script-driven demo lives in `../cnpg` and map its numbered scripts to the tabs. `~/Code/` has no `cnpg` folder (verified), and I found no `dashboard_install.sh`, which the README names. The README's mapping points at something that cannot be read, and the "do not change that folder" rule in `CLAUDE.md` protects nothing.
+
+**Idea.** Stephen says which folder it was (candidates: `demo_cnpg_kind`, `demo_cpng`), or that it is gone. Then fix the paths in both files, or mark the mapping as historical (rule 6, docs follow the change).
+
+## 13. Bring the modern demo's best graph ideas into the Live graph
+
+**Kind and size.** Feature, M to L in five phases. Each phase is useful alone, so stop wherever it is enough.
+
+**Source.** `~/Code/se-demos-k8s-cnpg-modern` (the docker-compose and k3s variant, 103 commits). Read: its `README.md`, `README_DEV.md`, `version.md`, `Ideas for improvement.md`, the screenshot `images/demo.png`, and the sizes and names of `app/static/js/graph/*.js` (670 lines in 11 files). **Not done:** I did not run that demo, and I did not read most of its drawing code, so "improved the demo" below is what its own docs and version history claim, not something I measured. My demo cluster (`cnpg-demo`) did not exist when I wrote this (`kind get clusters` was empty), so nothing was tried against a live cluster, and no code in this repo was changed.
+
+### A. The ideas that improved that demo, ranked by what they would do here
+
+| Rank | Idea there | What it changed (from its docs) | Fit here |
+| :-- | :-- | :-- | :-- |
+| 1 | **Transaction workload**: a write pod and a read pod with retries, shown with state, orders per second, retries, failed and p95 | The audience sees what an outage costs the application, not only what the pods do | High, one pod and a lighter version (idea 8) |
+| 2 | **Status words on every box**: `starting`, `not ready`, `crash looping 4x`, `terminating`, `no pod`, and `old pod terminating` during an operator upgrade | A broken or changing pod is readable at a glance, for the operator and plugin as well as for instances | High, cheap (phase 1) |
+| 3 | **Kubernetes events card** under the graph, newest first, each row with the time since the start of the demo (`+00:07`) | It shows what Kubernetes decided, in order, next to the picture | High, but the clock needs a different source (phase 4) |
+| 4 | **Size badge** on each cluster (`disk 41.3%`, green below 70, yellow to 85, red above) and a **disk guard** that pauses the writes at 70% | Shows how full the volume is without any workload, and protects the laptop | Badge: high. Guard: low (it needs a workload that can be paused) |
+| 5 | **CPU per instance** (`cpu 71m`) from the kubelet stats summary, sampled every 5 s in the background | Shows what a failover, a clone or an upgrade costs | High (phase 2) |
+| 6 | **Object store panel**: bucket status, object count and size, the list of base backups, WAL archive files and size | The archive is visible as a thing that grows | Medium: we already draw a cylinder with sizes, a backups table and "WAL ARCHIVE" |
+| 7 | **Phases of a running step** shown on the frame (`Seeding the history`, `Backing up`) | A long step explains itself | Medium, same idea as improvement 2 (progress in step 6.2) |
+| 8 | **Held start**: the workload pods start held while the seed and the backup run, then are released | Numbers are not polluted by setup | Low |
+| 9 | **Metrics tab**: one table per cluster, titled with the cluster's name | Replaces a raw metrics dump | Medium, replaces step 2.9's grep |
+| 10 | **Delete menu** (piece by piece, safe order) and **Run in loop** | Cleanup without a wipe | Medium (idea 9) |
+| 11 | **Process**: an ideas file with plans, `version.md` with "verified / not verified", a recorded-snapshot replay test, scenario captures of the graph | Changes are checked and explained | Medium: copy the habit of recorded snapshots, not the framework |
+
+What I would **not** copy: the Flask and docker-compose architecture, the Python step DSL, the distributed (remote cluster) topology, the pause and settings pop-ups of the workload (the writer here stays one pod, one pill, one arrow, as Stephen likes, comment #11), the disk guard, and the held start.
+
+### B. Element by element: that graph against ours
+
+Ours is already close on instance boxes. Verified in `app/static/live.js` and `app/server.py`: role and ready dot, image, replication state and lag, LSN on the primary, restarts, node, PVC row, jobs (join, restore), hibernated volumes, fencing, pooler and writer pills, S3 and Klio boxes, a backups table, header and legend.
+
+| Element | Modern demo | Ours today | Data we already have | Gap | Size |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| Instance box | role, version, backends, lag, cpu, PVC row | role, image, lag or LSN, restarts, node, PVC row | `repl`, `lsn`, `restarts` | backends and cpu | S + S |
+| Status words on operator and plugin | box with dot, word, old pod terminating | chip with a dot, red or green only (`updatePlatformPod`) | pod `status`, `ready`, `restarts`, `deleting` | words for starting, not ready, crash looping, terminating, no pod | S |
+| Writer | box with state, orders per second, retries, failed, p95 | one pill `app-writer`, arrow to `-rw` or pooler | `app` pod, `st.app.host` | counters and a state (idea 8) | M |
+| Size badge | `disk 41.3%` colored | none | `size` (the `app` database, from the probe) and the PVC size (`st.pvcs`) | percentage, thresholds, badge | S |
+| CPU per pod | `cpu 71m` | none | none | a sampler for the kubelet stats summary | M |
+| Events card | 40 rows with elapsed time | none | none (not read) | read `/api/v1/namespaces/demo/events` through the proxy, a card, a clock zero | M |
+| Object store panel | bucket, objects, base backups, WAL files and size | cylinder with size, "WAL ARCHIVE", backups table | `stor.barman`, `stor.klio`, backups, `arch.ok` | WAL file count, bucket status chip (idea 7 ObjectStore chip) | S |
+| Header chip | `3/3 instances ready, primary pg-demo-1` | `ready/instances` per cluster in the band footer | clusters | one chip in the header | S |
+| Cadence | 2.5 s idle, 1 s while a step runs | fixed 1.2 s | job state | switch the page timer on job state | S |
+| Remote cluster, streaming between clusters | drawn | not applicable | | skip | |
+| Workload frame, pause and gear pop-ups | drawn | not applicable | | skip | |
+
+### C. The replication, in five phases
+
+Each phase lists what to build, in which file, and the check. Every phase keeps the rules in `CLAUDE.md`: stdlib only on the server, no framework or CDN on the page, a reload (not a restart) for `app/static/` changes.
+
+**Phase 1: status words and one header chip (S, no new data).** Replace the green or red chip of the operator, plugin, RustFS and Klio pods by the modern demo's table: ready (no word), `starting` (pending or container creating, or not ready for less than about 30 s), `not ready`, `crash looping Nx` (a waiting reason such as `CrashLoopBackOff`, or restarts with not ready), `terminating`, `no pod` (the Deployment has no pod). Show the word next to the name and keep the existing look when ready. The pod state fields are already in the snapshot (`status`, `ready`, `restarts`, `deleting`). During the operator upgrade (step 6.4) show the new pod `starting` beside the old one, then `old pod terminating` (the modern demo counts the other pods being deleted). Files: `app/static/live.js` (`updatePlatformPod`, `podStyle`), `app/static/app.css`. Check: render the function headlessly on five hand-built pod states (the harness I used for #12 can do this), and run 6.4 in the UI. It also gives the Klio box its states (improvement 2).
+
+**Phase 2: disk badge, backends and CPU on the instance box (S + M).**
+
+- **Disk badge:** `disk 41.3%` on each cluster header: the largest instance database size over the PVC capacity, green below 70, yellow to 85, red above. We have `size` (it is `pg_database_size` of the `app` database only, so the modern demo's "largest instance database size" differs slightly) and `st.pvcs[].size`. Caveat from the modern demo: on `local-path` volumes the size is declared, not enforced, so the percentage can pass 100. Files: `app/server.py` (`build_state`, the probe), `app/static/live.js`.
+- **Backends:** add `count(*)` of client backends to the probe SQL and print `3 backends` on the instance box. My idea, not tried.
+- **CPU:** a background sampler thread (every 5 s) that reads `kubectl get --raw /api/v1/nodes/<node>/proxy/stats/summary` for the nodes that have instance pods, computes millicores from `usageCoreNanoSeconds` deltas with the kubelet's own timestamps, and gives `null` on a first sample, a restart, a new pod uid or a missing pod. The snapshot reads the last values and never waits. Measured there: about 33 ms for 6 pods. Files: `app/server.py` (a small class next to `Proxy`), `app/static/live.js`. This is also where the "Machine" strip of idea 7 gets its per-node numbers.
+
+**Phase 3: writer states and numbers on the existing pill (M).** This is idea 8, shaped like the modern demo. The writer prints `ok= failed= max_gap=` every 5 s; the server reads the last log line of the one writer pod; the pill shows a dot and a word (`connected`, `reconnecting`, `lost`), orders (writes) per second, failed and the longest gap. Rules taken from that demo: `lost` after 5 s without a success; green, yellow, red; the arrow moves only while the rate is above 0, and stands still dashed when connected but sending nothing. The `-rw` and `-ro` pill arrows to the Postgres pods can move only while the writer's rate is above 0 (it does this per cluster there). Keep it one pod, one pill, one arrow (#11). No sliders, no pause button, no read pod.
+
+**Phase 4: the events card (M).** A card under the graph with the latest 40 events of the `demo` namespace: kind, reason, message and the time since the start of the demo. The server reads `/api/v1/namespaces/demo/events` through the existing proxy (a cheap read, not measured). **The clock zero is the catch:** the modern demo stores `demo_started` in a state file when the first step runs. `CLAUDE.md` here says nothing about progress is stored. So derive the zero from the cluster: the creation time of the oldest object the demo made (the operator Deployment or the oldest event), or keep it in page memory and say so. The events also answer "what did Kubernetes do about my command?", which is the point of the Live panel, and they would help find the stale-page bug (idea 1) because they show what happened while the graph did not move. Files: `app/server.py` (`build_state`), `app/static/live.js` (card), `app/static/app.css`.
+
+**Phase 5: smaller things (S each).** The object store panel gets the WAL file count and a bucket status chip (ties to the ObjectStore chip of idea 7); the page polls every second while a step runs and every 2.5 s otherwise (a cadence change in `app/static/app.js`); the Metrics tab replaces the grep of step 2.9 with one table per cluster, titled with the cluster's name (needs Prometheus or a parse of the exporter output, idea 7).
+
+### D. How to check it
+
+- A recorded snapshot of a real moment (4 instances, a join job, a failover) saved as JSON and replayed through `live.js` in Node. This is the modern demo's `snapshot_replay.json` habit, and it is what I did by hand for #12. Node is already used for the syntax checks under Commands; a render check would be one more line there and a fixture file, with no new dependency.
+- `python3 app/check.py` stays for the step wiring. A phase that changes `build_state()` is proven on a live cluster and says so (rule 5).
+
+### E. Risks and open points
+
+- **Width.** Our band is 760 px wide (`W = 760`) with a 540 px cluster box; the modern graph is wider and has two rows of boxes. Phase 2 adds text to a 120 px tall box that already holds 4 lines; check it with 4 instances (the pod width falls to about 94 px).
+- **Cost of `build_state()`.** Backends and disk go into the existing probe (one SQL call). CPU and events must not slow it down: the sampler runs on its own thread, events are one more proxy read.
+- **Rule 3.** No new dependency in any phase.
+- **Not verified:** that the modern demo's drawing code is as small and clean as its docs say; that our probe's `size` is enough for the badge; the cost of reading events; how the kubelet summary behaves on pod restarts in our kind cluster.
+
+**Decide.** Which phases (I suggest 1, 2 and 3 first, then 4); whether the clock zero may be derived from the cluster (my suggestion) or stored; whether to copy the recorded-snapshot check.
+
+
+---
+
+## Not ideas, kept out on purpose
+
+- **Loosening the security checks** in `class H` (`_ok_host`, `X-Demo`, 127.0.0.1). None of the ideas above needs it.
+- **Storing step progress on the server.** `CLAUDE.md` says nothing about progress is stored on purpose; idea 4 keeps it that way.
+- **Importing code from the docker-compose variant** (`se-demos-k8s-cnpg-modern`). Rule 3 rules it out; copy ideas and cite the source.
