@@ -186,7 +186,7 @@ scenario("events card: newest first with +MM:SS, a hostile message is plain text
 });
 scenario("command colors: control bold, checks, plumbing; a heredoc body is neutral; everything is escaped", () => {
   const ctx = vm.createContext({});
-  vm.runInContext(fs.readFileSync(path.join(STATIC, "cmdcolor.js"), "utf8") + "\n;globalThis.__c = { classifyCmd, highlightCmd };", ctx);
+  vm.runInContext(fs.readFileSync(path.join(STATIC, "util.js"), "utf8").replace(/^const \$ =.*$/m, "") + "\n" + fs.readFileSync(path.join(STATIC, "cmdcolor.js"), "utf8") + "\n;globalThis.__c = { classifyCmd, highlightCmd };", Object.assign(ctx, { document: {}, fetch() {}, AbortSignal: {} }));
   const cls = (text) => ctx.__c.classifyCmd(text).map((l) => l.cls).join(",");
   must(cls("kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: X\nEOF\nkubectl get cluster") === "ctl,body,body,ctl,chk", "heredoc: " + cls("kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: X\nEOF\nkubectl get cluster"));
   must(cls("kubectl scale cluster pg-main --replicas=4") === "ctl" && cls("kubectl cnpg promote pg-main $T") === "ctl" && cls("helm upgrade --install a b") === "ctl", "control verbs");

@@ -37,6 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEMO = os.path.dirname(HERE)
 STATIC = os.path.join(HERE, "static")
 PORT = int(os.environ.get("UI_PORT", "8090"))
+RUSTFS_PORT = int(os.environ.get("RUSTFS_CONSOLE_PORT", "9001"))     # the host port of the RustFS console forward
 KUBECONFIG = os.path.join(DEMO, "state", "kubeconfig")   # never an inherited KUBECONFIG: it may point at another project
 ENV = {**os.environ, "KUBECONFIG": KUBECONFIG, "NO_COLOR": "1", "TERM": "dumb",
        "PATH": ":".join([os.path.join(DEMO, "app", "bin"), "/opt/homebrew/bin", "/usr/local/bin",
@@ -391,7 +392,7 @@ def build_state():
              "writer": writer.view(WRITER, time.monotonic()), "machine": machine(),
              "events": kube_stats.event_rows(events_j, kube_stats.started_at(deploys_j, "cnpg-system", "cnpg-controller-manager")),
              "leftovers": bool(servers) or bool(names["secrets"] & {"klio-server-tls", "klio-dr-tls", "klio-server-ca"}), "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
-             "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": int(os.environ.get("RUSTFS_CONSOLE_PORT", "9001"))}}
+             "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": RUSTFS_PORT}}
     state["done"] = content.evaluate_done(state)
     state["blocked"] = content.evaluate_blocked(state)
     return state
@@ -405,6 +406,7 @@ CPU_M = {}        # (namespace, pod) -> millicores of the postgres container, fi
 CPU_PREV = {}     # (namespace, pod) -> the last kubelet sample (the state of kube_stats.advance_cpu)
 NODE_STATS = {}   # node -> {"cpu_m", "mem"} from the same summary
 DOCKER = {}       # {"cpus", "mem"} of the Docker VM, read once
+BAD_NODES = set() # nodes whose stats could not be read (logged once, not every 5 s)
 
 
 def read_docker():
@@ -423,7 +425,17 @@ def cpu_sampler():
         try:
             nodes = sorted({p["node"] for p in STATE.get("pods", []) if p.get("node")})
             for n in nodes:
-                pods, node = kube_stats.parse_summary(PROXY.get(f"/api/v1/nodes/{n}/proxy/stats/summary", timeout=4))
+                try:
+                    pods, node = kube_stats.parse_summary(PROXY.get(f"/api/v1/nodes/{n}/proxy/stats/summary", timeout=4))
+                except Exception as e:  # noqa: BLE001  one unreadable node must not stop the others: its pods simply show no cpu
+                    if n not in BAD_NODES:
+                        log(f"cpu sampler: node {n}: {type(e).__name__}: {str(e)[:100]}")
+                    BAD_NODES.add(n); NODE_STATS.pop(n, None)
+                    for p in STATE.get("pods", []):
+                        if p.get("node") == n:
+                            CPU_M[(p["ns"], p["name"])] = None
+                    continue
+                BAD_NODES.discard(n)
                 if node:
                     NODE_STATS[n] = node
                 for key, cur in pods.items():
@@ -457,7 +469,6 @@ FORWARDS = {   # the only port-forwards the page may ask for: a fixed command ea
     "rustfs": lambda port: ["kubectl", "port-forward", "-n", "default", "svc/rustfs", f"{port}:9001", "--address", "127.0.0.1"],
 }
 FORWARD_PROCS = {}
-RUSTFS_PORT = int(os.environ.get("RUSTFS_CONSOLE_PORT", "9001"))
 
 
 def forward(name):
@@ -482,19 +493,18 @@ def stop_forwards():
 
 def read_writer(pod):
     """The writer's last log line (step 2.5 ends every line with its counters). Runs in the pool, never in the request path."""
-    global WRITER
-    text = PROXY.get_text(f"/api/v1/namespaces/{NS_DEMO}/pods/{pod}/log?container=writer&tailLines=1")
-    line = (text or "").strip().splitlines()[-1] if (text or "").strip() else ""
-    if not line:
-        WRITER = {}
+    lines = (PROXY.get_text(f"/api/v1/namespaces/{NS_DEMO}/pods/{pod}/log?container=writer&tailLines=1") or "").strip().splitlines()
+    if not lines:
+        set_writer({})
         return
     prev = WRITER if WRITER.get("pod") == pod else None
-    WRITER = {**writer.advance(prev, line, time.monotonic()), "pod": pod}
+    set_writer({**writer.advance(prev, lines[-1], time.monotonic()), "pod": pod})
 
 
-def forget_writer():
+def set_writer(sample):
+    """The one place that rebinds WRITER: readers see the old dict or the new one, never a half-built one."""
     global WRITER
-    WRITER = {}
+    WRITER = sample
 
 
 def writer_pod(st):
@@ -504,7 +514,10 @@ def writer_pod(st):
 
 
 def publish(st):
-    """Replace the snapshot without a moment where it is empty (readers hold no lock): add the new keys, then drop the old ones."""
+    """Replace the snapshot without a moment where it is empty (readers hold no lock): add the new keys, then drop the old ones.
+    A snapshot older than the one already published is ignored: two slow rebuilds (the poller and a ?fresh=1 request) can finish in reverse order."""
+    if st.get("t", 0) < STATE.get("t", 0):
+        return
     STATE.update(st)
     for k in [k for k in STATE if k not in st]:
         STATE.pop(k, None)
@@ -544,7 +557,7 @@ def poller():
                 if wp:
                     pool.submit(read_writer, wp)
                 else:
-                    forget_writer()
+                    set_writer({})
             if now - last_store > 6:
                 last_store = now
                 pool.submit(probe_storage, st)

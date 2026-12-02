@@ -2,7 +2,7 @@
    redrawn from /api/state every ~1.2 s. Pods are keyed SVG groups that slide and fade, arrows are only replaced when they change,
    so CSS animations never restart. */
 const Live = (() => {
-  const COAL = "#28495a", SLATE = "#567f8d", MIST = "#a8c2ca", FROST = "#e8f2f5", GOLD = "#e7c568", CORAL = "#e96f4c", GREEN = "#05825f", TEAL = "#1d9a9a", BLUE = "#2f7fd0", WARM = "#fbf3e1", PINK = "#fbeeea";
+  const COAL = "#28495a", SLATE = "#567f8d", MIST = "#a8c2ca", FROST = "#e8f2f5", GOLD = "#e7c568", GOLD_D = "#b8921f", CORAL = "#e96f4c", GREEN = "#05825f", TEAL = "#1d9a9a", BLUE = "#2f7fd0", WARM = "#fbf3e1", PINK = "#fbeeea";
   const NS = "http://www.w3.org/2000/svg", W = 760, BAND = 372;
   let chip, evs, root, head, ctrl, ctrlPods, svg, bks, legend, gStatic, gArrows, gPods;
   const prev = { role: {}, lsn: {}, busy: {}, sig: {} }, pods = {}, podEls = new Map();
@@ -20,7 +20,7 @@ const Live = (() => {
     ctrl = h("div", { class: "ctrl" }, h("span", { class: "nl" }, "Platform"), ctrlPods);
     svg = svgEl("svg", { viewBox: `0 0 ${W} ${BAND}`, class: "graph", role: "img", "aria-label": "Live graph of the PostgreSQL clusters" });
     const d = svgEl("defs");
-    d.innerHTML = [COAL, SLATE, GOLD, CORAL, GREEN, TEAL, BLUE, "#b8921f"].map((c) => `<marker id="ah-${c.slice(1)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join("");
+    d.innerHTML = [COAL, SLATE, GOLD, CORAL, GREEN, TEAL, BLUE, GOLD_D].map((c) => `<marker id="ah-${c.slice(1)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join("");
     svg.append(d);
     gStatic = svgEl("g"); gArrows = svgEl("g"); gPods = svgEl("g");
     svg.append(gStatic, gArrows, gPods);
@@ -151,13 +151,13 @@ const Live = (() => {
     const sx = cx0 + 12 + (cw - 24 - (n * pw + (n - 1) * gap)) / 2;
     const cxOf = (i) => sx + i * (pw + gap) + pw / 2, yb = py + ph;
     const healthy = /healthy/i.test(c.phase);
-    const col = c.hibernated ? SLATE : healthy ? GREEN : /fail|error/i.test(c.phase + c.reason) ? CORAL : "#b8921f";
+    const col = c.hibernated ? SLATE : healthy ? GREEN : /fail|error/i.test(c.phase + c.reason) ? CORAL : GOLD_D;
     S.push(`<rect x="${cx0}" y="${y0 + 44}" width="${cw}" height="${ph + 100}" rx="12" fill="none" stroke="${MIST}" stroke-dasharray="6 5"/>
       <text x="${cx0 + 14}" y="${y0 + 63}" font-size="10" font-weight="700" letter-spacing=".12em" fill="${SLATE}">CLUSTER ${esc(c.name.toUpperCase())}${c.bootstrap === "recovery" ? " · RECOVERED" : ""}</text>
       <text x="${cx0 + cw - 14}" y="${y0 + 63}" text-anchor="end" font-size="11" font-weight="500" fill="${col}">${esc(c.hibernated ? "hibernated" : c.phase || "creating…")}${c.target && c.primary && c.target !== c.primary ? ` · switching to ${esc(c.target)}` : ""}</text>`);
     // how full the primary's volume is (database size over the volume capacity; green below 70, gold from 70, coral from 85)
     if (c.disk != null) {
-      const dc = c.disk >= 85 ? CORAL : c.disk >= 70 ? "#b8921f" : GREEN;
+      const dc = c.disk >= 85 ? CORAL : c.disk >= 70 ? GOLD_D : GREEN;
       S.push(`<g><title>${esc("size of the app database over the capacity of the primary's volume. WAL and other databases are not counted, so the real figure is higher.")}</title>` +
         `<rect x="200" y="${y0 + 38}" width="76" height="14" rx="7" fill="#fff" stroke="${dc}" stroke-width="1.2"/>` +
         `<text x="238" y="${y0 + 48}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${dc}">disk ${c.disk}%</text></g>`);
@@ -196,7 +196,7 @@ const Live = (() => {
         if (idx[r.name] == null) return;
         const rx = cxOf(idx[r.name]), flow = r.ready && !r.deleting, info = (c.repl || []).find((x) => x.app === r.name);
         const sync = info && info.sync && info.sync !== "async", dep = 24 + 12 * k;
-        A.push(arrow(`M${px + (rx > px ? 14 : -14)} ${yb} Q${(px + rx) / 2} ${yb + dep * 1.8} ${rx + (rx > px ? -8 : 8)} ${yb + 2}`, flow ? (info && info.lag > 1048576 ? "#b8921f" : BLUE) : CORAL, flow, sync ? 2.8 : 1.8, flow ? null : "3 3"));
+        A.push(arrow(`M${px + (rx > px ? 14 : -14)} ${yb} Q${(px + rx) / 2} ${yb + dep * 1.8} ${rx + (rx > px ? -8 : 8)} ${yb + 2}`, flow ? (info && info.lag > 1048576 ? GOLD_D : BLUE) : CORAL, flow, sync ? 2.8 : 1.8, flow ? null : "3 3"));
       });
     }
     // storage target
@@ -212,7 +212,7 @@ const Live = (() => {
         ${c.firstRecov ? `<text x="${sx0 + 70}" y="${sy + 109}" text-anchor="middle" font-size="9.5" fill="${SLATE}">recover from ${esc(shortTime(c.firstRecov))}</text>` : ""}`);
       if (c.method === "barman" && prim && idx[prim.name] != null) {
         const px = cxOf(idx[prim.name]);
-        A.push(arrow(`M${px} ${yb} L${px} ${yb + 44} L${sx0 - 22} ${yb + 44} L${sx0 - 22} ${sy + 40} L${sx0 - 2} ${sy + 40}`, run ? CORAL : "#b8921f", true, run ? 3.4 : 2));
+        A.push(arrow(`M${px} ${yb} L${px} ${yb + 44} L${sx0 - 22} ${yb + 44} L${sx0 - 22} ${sy + 40} L${sx0 - 2} ${sy + 40}`, run ? CORAL : GOLD_D, true, run ? 3.4 : 2));
       }
     } else if (store === "klio") {
       const kp = st.pods.find((p) => p.kind === "klio" && !p.deleting);
@@ -329,24 +329,17 @@ const Live = (() => {
     // platform strip
     const plat = st.pods.filter((p) => p.kind === "operator" || p.kind === "s3" || p.kind === "klio");
     const seen = new Set();
-    plat.forEach((p) => {
-      seen.add(p.name); let e = podEls.get(p.name);
-      if (!e) { e = h("div"); podEls.set(p.name, e); ctrlPods.append(e); }
-      updatePlatformPod(e, p);
-    });
-    const stores = st.stores || [];
-    stores.forEach((s) => {
-      const key = "store:" + s.name; seen.add(key); let e = podEls.get(key);
+    const chipFor = (key) => {                       // the element of a chip, created and registered on first use
+      seen.add(key); let e = podEls.get(key);
       if (!e) { e = h("div"); podEls.set(key, e); ctrlPods.append(e); }
-      updateStoreChip(e, s);
-    });
-    machineChips(st.machine).forEach((c) => {
-      seen.add(c.key); let e = podEls.get(c.key);
-      if (!e) { e = h("div"); podEls.set(c.key, e); ctrlPods.append(e); }
-      updateInfoChip(e, c);
-    });
+      return e;
+    };
+    plat.forEach((p) => updatePlatformPod(chipFor(p.name), p));
+    const stores = st.stores || [], machine = machineChips(st.machine);
+    stores.forEach((s) => updateStoreChip(chipFor("store:" + s.name), s));
+    machine.forEach((c) => updateInfoChip(chipFor(c.key), c));
     for (const [k, e] of podEls) if (!seen.has(k)) { podEls.delete(k); e.remove(); }
-    ctrl.style.display = plat.length || stores.length || st.machine ? "" : "none";
+    ctrl.style.display = plat.length || stores.length || machine.length ? "" : "none";
     chip.textContent = headline(st);
     drawEvents(st.events || []);
 
@@ -375,5 +368,5 @@ const Live = (() => {
     if (prev.sig.bk !== html) { prev.sig.bk = html; bks.innerHTML = html; }
   }
 
-  return { mount, update, toggleFull };
+  return { mount, update };
 })();

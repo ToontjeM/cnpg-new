@@ -4,7 +4,7 @@
    plb  plumbing (echo, sleep, loops, variable assignments, comments): grey
    body the lines of a heredoc (a manifest or SQL): neutral, YAML keys and comments tinted
    A heuristic, not a parser: it reads one line at a time and a line that continues with a backslash keeps the class of its first line.
-   Pure: text in, text out. Every line is escaped before a span is added, so the result is safe to put in innerHTML. */
+   Needs esc() from util.js (loaded first). Pure: text in, text out. Every line is escaped before a span is added, so the result is safe to put in innerHTML. */
 const CMD_CTL = /^(kubectl\s+(apply|create|patch|delete|scale|replace|annotate|label|set|rollout\s+restart|cordon|drain|taint|expose|run)\b|kubectl\s+cnpg\s+(promote|restart|fencing|hibernate|backup|destroy|reload|maintenance|certificate|install|publication|subscription)\b|helm\s+(upgrade|install|uninstall)\b)/;
 const CMD_SQL_WRITE = /\b(insert|update|delete|create|drop|alter|truncate|grant|revoke)\b/i;
 const CMD_CHK = /^(kubectl\s+(get|describe|wait|logs|top|explain|api-resources|api-versions|version|auth|cluster-info|events|rollout\s+status|exec|cnpg\s+(status|psql|logs|report|version|plugin))\b|helm\s+(status|list|get|show)\b|curl|psql|docker|kind\s+get|grep|cat|head|tail|jq|openssl|diff|find|du|ls)\b/;
@@ -42,6 +42,5 @@ function tintBody(escaped) {
 }
 
 function highlightCmd(text) {
-  const esc2 = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  return classifyCmd(text).map(({ text: t, cls }) => `<span class="cl cl-${cls}">${cls === "body" ? tintBody(esc2(t)) : esc2(t)}</span>`).join("\n");
+  return classifyCmd(text).map(({ text: t, cls }) => `<span class="cl cl-${cls}">${cls === "body" ? tintBody(esc(t)) : esc(t)}</span>`).join("\n");
 }

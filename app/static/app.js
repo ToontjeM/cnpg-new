@@ -207,7 +207,8 @@ async function resetDemo() {
   if (S.resetting || !(await confirmReset())) return;
   S.resetting = true;
   const b = $("#reset-btn"); b.disabled = true; b.textContent = "Resetting…";
-  const { id } = await api("/api/reset", {});
+  let id;
+  try { ({ id } = await api("/api/reset", {})); } catch (e) { S.resetting = false; b.textContent = "Reset the demo"; markReset(); return toast("Could not start the reset: " + e); }
   const out = h("pre", { class: "psqlout" }, "");
   const modal = openModal("Reset the demo", "removes clusters, backups, operators and bucket contents. You can close this when it is done", out);
   modal.lock(true);                                      // closing only makes sense once the reset has finished
@@ -418,7 +419,7 @@ function stepCard(s) {
   run.addEventListener("click", async () => {
     if (run.disabled) return;
     if (run.classList.contains("blocked")) return toast(run.title || "This step cannot run yet.");
-    run.disabled = true; stop.style.display = ""; card.classList.add("running"); S.running++;
+    run.disabled = true; stop.style.display = ""; card.classList.add("running");
     result.innerHTML = "";
     const bar = h("div", { class: "outbar" }, h("span", { class: "run" }, "running"), h("span", { class: "grow" }), h("span", { class: "t" }, "0s"));
     const out = h("pre", { class: "out" }, "");
@@ -426,6 +427,7 @@ function stepCard(s) {
     const t0 = performance.now();
     const tick = setInterval(() => { bar.querySelector(".t").textContent = Math.round((performance.now() - t0) / 1000) + "s"; }, 500);
     let r = { rc: 1, text: "" };
+    S.running++;
     try {
       ({ id: jobId } = await api("/api/run", { cmd: ta.value, step: s.id }));
       let off = 0, text = "";
@@ -439,12 +441,12 @@ function stepCard(s) {
         if (r.done) break;
         await new Promise((x) => setTimeout(x, 350));
       }
-    } catch (e) { out.textContent += "\n[request failed] " + e; r.rc = 1; }
+    } catch (e) { out.textContent += "\n[request failed] " + e; r.rc = 1; } finally { S.running--; }
     clearInterval(tick);
     bar.innerHTML = ""; const okk = r.rc === 0;
     bar.append(h("span", { class: okk ? "ok" : "bad" }, okk ? "✔ finished" : `✘ exit ${r.rc}`), h("span", { class: "grow" }), h("span", {}, `${r.secs}s`));
     if (okk) S.ran[s.id] = true;
-    run.disabled = false; stop.style.display = "none"; card.classList.remove("running"); S.running--;
+    run.disabled = false; stop.style.display = "none"; card.classList.remove("running");
     markSteps(); refresh({ fresh: true });                // gate and draw from a snapshot taken after the step, not from the one held before it
   });
   stop.addEventListener("click", () => { if (jobId) api("/api/cancel", { id: jobId }); });

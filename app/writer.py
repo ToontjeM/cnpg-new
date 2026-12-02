@@ -23,13 +23,13 @@ def parse_line(text):
 def advance(prev, line, now):
     """The new sample after reading `line` at monotonic time `now`: `since` moves only when the line differs from the previous one."""
     if prev and prev.get("line") == line:
-        return dict(prev)
+        return prev
     return {"line": line, "since": now}
 
 
 def view(sample, now):
     """What the page may show, or None: counters plus a state, `writing` or `down`. Stale or unparsable samples give None, never `writing`."""
-    if not sample or now - sample.get("since", now) > STALE_AFTER:
+    if not sample or "since" not in sample or now - sample["since"] > STALE_AFTER:
         return None
     c = parse_line(sample.get("line", ""))
     if c is None:
