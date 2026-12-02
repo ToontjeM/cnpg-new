@@ -221,6 +221,17 @@ def app_target(deploys):
     return None
 
 
+def store_chips(stores_j):
+    """The ObjectStores for the Platform strip: name, the bucket and the endpoint they really point at (not a name typed into the page)."""
+    out = []
+    for o in stores_j:
+        conf = (o.get("spec") or {}).get("configuration") or {}
+        path = str(conf.get("destinationPath") or "")
+        bucket = path.split("//", 1)[1].split("/", 1)[0] if "//" in path else ""
+        out.append({"name": o["metadata"]["name"], "bucket": bucket, "endpoint": str(conf.get("endpointURL") or "")})
+    return sorted(out, key=lambda s: s["name"])
+
+
 def build_state():
     g = PROXY.get
     nodes_j = g("/api/v1/nodes")["items"]
@@ -357,7 +368,7 @@ def build_state():
              "services": {x["metadata"]["name"] for x in svcs_j}}
     state = {"connected": True, "t": time.time(), "nodes": nodes, "pods": pods, "pvcs": pvcs, "clusters": clusters, "backups": backups,
              "scheduled": sorted(names["sched"]), "poolers": poolers, "servers": servers, "ops": ops,
-             "catalog": sorted(names["catalogs"]), "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
+             "catalog": sorted(names["catalogs"]), "stores": store_chips(stores_j), "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
              "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": int(os.environ.get("RUSTFS_CONSOLE_PORT", "9001"))}}
     state["done"] = content.evaluate_done(state)
     state["blocked"] = content.evaluate_blocked(state)

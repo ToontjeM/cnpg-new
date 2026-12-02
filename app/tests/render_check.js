@@ -102,6 +102,38 @@ scenario("ordered(): an answer older than one already applied is dropped", () =>
   must(t.accept(a) === false, "older answer after a newer one must be dropped");
   const c = t.next(); must(t.accept(c) === true, "a later request is accepted again");
 });
+const OPER = (extra = {}) => ({ ns: "cnpg-system", name: "cnpg-controller-manager-7d9f6c8b5d-abcde", node: "cnpg-demo-control-plane", phase: "Running", ready: true, deleting: false, status: "Running", kind: "operator", sub: "cnpg", cluster: "", restarts: 0, created: new Date(NOW - 600000).toISOString(), ...extra });
+const chipText = (r) => r.platform.map((c) => c.html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+scenario("platform chips say starting, not ready, crash looping, terminating; a healthy one says nothing", () => {
+  const word = (extra) => chipText(render(base({ pods: [OPER(extra)] })))[0];
+  must(word({}) === "cnpg-controller-manager", `healthy chip carries only its name, got "${word({})}"`);
+  must(/· starting$/.test(word({ ready: false, status: "ContainerCreating" })), "pending pod must say starting");
+  must(/· starting$/.test(word({ ready: false, status: "Running", created: new Date(NOW - 5000).toISOString() })), "a 5 s old pod that is not ready must say starting");
+  must(/· not ready$/.test(word({ ready: false, status: "Running" })), "a 10 min old pod that is not ready must say not ready");
+  must(/· crash looping 4x$/.test(word({ ready: false, status: "CrashLoopBackOff", restarts: 4 })), "CrashLoopBackOff with 4 restarts must say crash looping 4x");
+  must(/· terminating$/.test(word({ deleting: true, ready: false })), "a pod being deleted must say terminating");
+});
+scenario("Klio box: healthy is a solid teal frame, starting is dashed gold", () => {
+  const klio = (ready) => ({ ns: "klio", name: "klio-dr-klio-0", node: "cnpg-demo-worker4", phase: "Running", ready, deleting: false, status: ready ? "Running" : "ContainerCreating", kind: "klio", sub: "", cluster: "", restarts: 0, created: new Date(NOW - 600000).toISOString() });
+  const cl = cluster({ method: "klio", name: "pg-klio" });
+  const box = (ready) => render(base({ clusters: [cl], pods: three().map((p) => ({ ...p, cluster: "pg-klio" })).concat([klio(ready)]) })).staticHtml;
+  const frame = (ready) => (box(ready).match(/<rect[^>]*width="156"[^>]*\/>/) || [""])[0];
+  must(frame(true).includes('stroke="#1d9a9a"') && !frame(true).includes("stroke-dasharray"), "a ready Klio server must be a solid teal frame: " + frame(true));
+  must(frame(false).includes('stroke="#e7c568"') && frame(false).includes("stroke-dasharray"), "a Klio server that is not ready must be a dashed gold frame: " + frame(false));
+  must(/KLIO SERVER/.test(box(false)) && /tier 1 · starting/.test(box(false)), "a Klio server that is not ready must say starting");
+  must(!/tier 1 · starting/.test(box(true)), "a ready Klio server must not say starting");
+});
+scenario("ObjectStore chip shows the bucket the store points at, and the S3 box uses it", () => {
+  const stores = [{ name: "barman-store", bucket: "other-bucket", endpoint: "https://rustfs.default:9000" }];
+  const r = render(base({ stores, clusters: [cluster({ method: "barman" })], pods: three() }));
+  must(chipText(r).some((c) => /ObjectStore barman-store · other-bucket/.test(c)), "no ObjectStore chip with its bucket: " + JSON.stringify(chipText(r)));
+  must(/other-bucket/.test(r.staticHtml) && !/barman-bucket/.test(r.staticHtml), "the S3 box must name the bucket read from the ObjectStore");
+});
+scenario("header chip: instances ready and the primary", () => {
+  const r = render(base({ clusters: [cluster()], pods: three() }));
+  const txt = find(r.head, (e) => e._cls.has("hchip"))[0].textContent;
+  must(txt === "3/3 instances ready · primary pg-main-1", `unexpected header chip "${txt}"`);
+});
 scenario("recorded fixtures draw without throwing", () => {
   if (!fs.existsSync(FIX)) return;
   for (const f of fs.readdirSync(FIX).filter((x) => x.endsWith(".json"))) {

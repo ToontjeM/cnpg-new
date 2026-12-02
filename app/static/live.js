@@ -4,7 +4,7 @@
 const Live = (() => {
   const COAL = "#28495a", SLATE = "#567f8d", MIST = "#a8c2ca", FROST = "#e8f2f5", GOLD = "#e7c568", CORAL = "#e96f4c", GREEN = "#05825f", TEAL = "#1d9a9a", BLUE = "#2f7fd0", WARM = "#fbf3e1", PINK = "#fbeeea";
   const NS = "http://www.w3.org/2000/svg", W = 760, BAND = 372;
-  let root, head, ctrl, ctrlPods, svg, bks, legend, gStatic, gArrows, gPods;
+  let chip, root, head, ctrl, ctrlPods, svg, bks, legend, gStatic, gArrows, gPods;
   const prev = { role: {}, lsn: {}, busy: {}, sig: {} }, pods = {}, podEls = new Map();
   let state = null;
 
@@ -12,7 +12,7 @@ const Live = (() => {
 
   function mount(el) {
     root = el;
-    head = h("div", { class: "lhead" }, h("span", { class: "dot" }), h("span", {}, "Live cluster graph"), h("span", { class: "grow" }),
+    head = h("div", { class: "lhead" }, h("span", { class: "dot" }), h("span", {}, "Live cluster graph"), chip = h("span", { class: "hchip" }), h("span", { class: "grow" }),
       h("button", { type: "button", id: "live-refresh", title: "ask the server for a fresh snapshot now", onclick: () => refresh({ fresh: true }) }, "Refresh"),
       h("button", { type: "button", id: "live-full", onclick: toggleFull }, "Expand"));
     ctrlPods = h("div", { style: "display:contents" });
@@ -27,7 +27,8 @@ const Live = (() => {
     legend = h("div", { class: "legendrow", html:
       `<span><i style="border-color:${BLUE}"></i>replication</span><span><i style="border-color:#b8921f"></i>WAL archive</span>` +
       `<span><i style="border-color:${CORAL}"></i>base backup</span><span><i style="border-color:${TEAL}"></i>Klio stream / tier 2</span>` +
-      `<span><i style="border-color:${GREEN}"></i>application writes</span>` });
+      `<span><i style="border-color:${GREEN}"></i>application writes</span>` +
+      `<span class="lnote">gold arrow: WAL archived per segment (Barman). Teal arrow: WAL streamed continuously (Klio).</span>` });
     root.append(head, h("div", { class: "lbody" }, ctrl, svg, h("div", { class: "lsec" }, "Backups"), bks, legend));
     setInterval(paintAge, 1000);
   }
@@ -41,6 +42,14 @@ const Live = (() => {
     head.classList.toggle("stale", age > STALE_SECS && age <= OLD_SECS);
     head.classList.toggle("old", age > OLD_SECS);
     head.title = `snapshot ${Math.round(age)} s old`;
+  }
+
+  /* "3/3 instances ready, primary pg-main-1": the state of the main cluster in one line, for the header */
+  function headline(st) {
+    const c = (st.clusters || [])[0];
+    if (!c) return "";
+    const prim = (st.pods || []).find((p) => p.kind === "pg" && p.cluster === c.name && p.role === "primary" && !p.deleting);
+    return `${c.ready}/${c.instances} instances ready` + (prim ? ` · primary ${prim.name}` : " · no primary");
   }
 
   function toggleFull() {
@@ -59,6 +68,18 @@ const Live = (() => {
     `<path d="M${x} ${y + 11} v54 a${w / 2} 11 0 0 0 ${w} 0 v-54" fill="${fill}" stroke="${stroke}" stroke-width="1.6" ${dash ? 'stroke-dasharray="5 4"' : ""}/>` +
     `<ellipse cx="${x + w / 2}" cy="${y + 11}" rx="${w / 2}" ry="11" fill="${dash ? "#fff" : FROST}" stroke="${stroke}" stroke-width="1.6"/>`;
 
+  /* The word a platform chip carries next to its name; "" when the pod is healthy. Pure: a state in, a word out. */
+  function statusWord(p, now = Date.now()) {
+    if (p.deleting) return "terminating";
+    if (p.ready) return "";
+    const st = p.status || "", n = p.restarts || 0;
+    if (/CrashLoop|Error/.test(st) || n >= 3) return "crash looping" + (n ? ` ${n}x` : "");
+    if (/ImagePull/.test(st)) return "image pull failing";
+    const age = p.created ? now - new Date(p.created).getTime() : 0;
+    return /Pending|ContainerCreating|PodInitializing/.test(st) || age < 30000 ? "starting" : "not ready";
+  }
+  /* the bucket the ObjectStore really points at; the old default only while no ObjectStore exists */
+  const bucketOf = (st) => ((st.stores || [])[0] || {}).bucket || "barman-bucket";
   const isFenced = (c, p) => c && (c.fenced.includes("*") || c.fenced.includes(p.name));
   function podStyle(p, c) {
     if (p.kind === "job") return { fill: WARM, stroke: GOLD, tx: COAL, dash: "5 4", tag: "JOB · " + (p.job || "").toUpperCase() };
@@ -159,7 +180,7 @@ const Live = (() => {
       const sz = stor.barman != null ? fmtKB(stor.barman) : "";
       S.push(`${cylinder(sx0, sy, 140, "#fff", COAL)}
         <text x="${sx0 + 70}" y="${sy + 42}" text-anchor="middle" font-size="12" font-weight="700" fill="${COAL}">S3 object store</text>
-        <text x="${sx0 + 70}" y="${sy + 58}" text-anchor="middle" font-size="10" fill="${SLATE}">barman-bucket${sz ? " · " + sz : ""}</text>
+        <text x="${sx0 + 70}" y="${sy + 58}" text-anchor="middle" font-size="10" fill="${SLATE}">${esc(bucketOf(st))}${sz ? " · " + sz : ""}</text>
         <text x="${sx0 + 70}" y="${sy + 94}" text-anchor="middle" font-size="10" font-weight="700" letter-spacing=".08em" fill="${SLATE}">${run ? "BASE BACKUP …" : c.arch && c.arch.failed && !c.arch.ok ? "ARCHIVING FAILED" : "WAL ARCHIVE ✓"}</text>
         ${c.firstRecov ? `<text x="${sx0 + 70}" y="${sy + 109}" text-anchor="middle" font-size="9.5" fill="${SLATE}">recover from ${esc(shortTime(c.firstRecov))}</text>` : ""}`);
       if (c.method === "barman" && prim && idx[prim.name] != null) {
@@ -169,10 +190,10 @@ const Live = (() => {
     } else if (store === "klio") {
       const kp = st.pods.find((p) => p.kind === "klio" && !p.deleting);
       const kn = kp ? (kp.node || "").replace("cnpg-demo-", "") : "";
-      S.push(`<rect x="${sx0 - 6}" y="${y0 + 52}" width="156" height="82" rx="9" fill="${kp ? WARM : FROST}" stroke="${kp ? GOLD : MIST}" stroke-width="1.6" ${kp ? "" : 'stroke-dasharray="5 4"'}/>
+      S.push(`<rect x="${sx0 - 6}" y="${y0 + 52}" width="156" height="82" rx="9" fill="${kp ? (kp.ready ? "#fff" : WARM) : FROST}" stroke="${kp ? (kp.ready ? TEAL : GOLD) : MIST}" stroke-width="1.6" ${kp && kp.ready ? "" : 'stroke-dasharray="5 4"'}/>
         <text x="${sx0 + 6}" y="${y0 + 72}" font-size="10" font-weight="700" letter-spacing=".1em" fill="${SLATE}">KLIO SERVER</text>
         <text x="${sx0 + 6}" y="${y0 + 90}" font-size="12" font-weight="700" fill="${COAL}">${kp ? esc(kp.name.replace(/-[a-z0-9]{8,10}-[a-z0-9]{5}$/, "")) : "not deployed"}</text>
-        <text x="${sx0 + 6}" y="${y0 + 106}" font-size="10" fill="${SLATE}">tier 1 · ${esc(kn || "reserved node")}</text>
+        <text x="${sx0 + 6}" y="${y0 + 106}" font-size="10" fill="${SLATE}">tier 1 · ${esc(kp && !kp.ready ? statusWord(kp) : kn || "reserved node")}</text>
         <text x="${sx0 + 6}" y="${y0 + 121}" font-size="10" fill="${SLATE}">${stor.klio_base != null ? `base ${fmtKB(stor.klio_base)} · wal ${fmtKB(stor.klio_wal)}` : ""}</text>
         ${kp ? `<circle cx="${sx0 + 136}" cy="${y0 + 66}" r="5" fill="${kp.ready ? GREEN : GOLD}"/>` : ""}
         ${cylinder(sx0 + 12, y0 + 186, 124, "#fff", COAL)}
@@ -223,9 +244,17 @@ const Live = (() => {
   }
 
   function updatePlatformPod(e, p) {
-    e.className = "pod operator" + (p.ready ? "" : " notready");
+    const word = statusWord(p);
+    e.className = "pod operator" + (p.ready ? "" : " notready") + (/crash|image/.test(word) ? " crashing" : "");
     const nm = p.name.replace(/-[a-z0-9]{8,10}-[a-z0-9]{5}$/, "");
-    e.innerHTML = `<div class="pn" title="${esc(p.name)}"><span class="dotw"></span><span class="nm">${esc(nm)}</span>${p.kind === "klio" ? `<span class="nd"> · ${esc(p.ready ? (p.node || "").replace("cnpg-demo-", "") : p.status || "starting")}</span>` : ""}</div>`;
+    const tail = word || (p.kind === "klio" ? (p.node || "").replace("cnpg-demo-", "") : "");
+    e.innerHTML = `<div class="pn" title="${esc(p.name)}"><span class="dotw"></span><span class="nm">${esc(nm)}</span>${tail ? `<span class="nd"> · ${esc(tail)}</span>` : ""}</div>`;
+  }
+
+  /* an ObjectStore is a custom resource, not a pod: one chip in the same style, with the bucket it really points at */
+  function updateStoreChip(e, s) {
+    e.className = "pod operator";
+    e.innerHTML = `<div class="pn" title="ObjectStore ${esc(s.name)}${s.endpoint ? " at " + esc(s.endpoint) : ""}"><span class="dotw"></span><span class="nm">ObjectStore ${esc(s.name)}</span><span class="nd"> · ${esc(s.bucket || "?")}</span></div>`;
   }
 
   /* ── main update ── */
@@ -244,8 +273,15 @@ const Live = (() => {
       if (!e) { e = h("div"); podEls.set(p.name, e); ctrlPods.append(e); }
       updatePlatformPod(e, p);
     });
+    const stores = st.stores || [];
+    stores.forEach((s) => {
+      const key = "store:" + s.name; seen.add(key); let e = podEls.get(key);
+      if (!e) { e = h("div"); podEls.set(key, e); ctrlPods.append(e); }
+      updateStoreChip(e, s);
+    });
     for (const [k, e] of podEls) if (!seen.has(k)) { podEls.delete(k); e.remove(); }
-    ctrl.style.display = plat.length ? "" : "none";
+    ctrl.style.display = plat.length || stores.length ? "" : "none";
+    chip.textContent = headline(st);
 
     // graph
     const cl = st.clusters.slice().sort((a, b) => (a.bootstrap === "recovery") - (b.bootstrap === "recovery") || a.name.localeCompare(b.name));
