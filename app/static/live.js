@@ -16,6 +16,7 @@ const Live = (() => {
       h("button", { type: "button", id: "live-refresh", title: "ask the server for a fresh snapshot now", onclick: () => refresh({ fresh: true }) }, "Refresh"),
       h("button", { type: "button", id: "live-full", onclick: toggleFull }, "Expand"));
     ctrlPods = h("div", { style: "display:contents" });
+    ctrlPods.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("[data-open]"); if (b) openForward(b.dataset.open); });
     ctrl = h("div", { class: "ctrl" }, h("span", { class: "nl" }, "Platform"), ctrlPods);
     svg = svgEl("svg", { viewBox: `0 0 ${W} ${BAND}`, class: "graph", role: "img", "aria-label": "Live graph of the PostgreSQL clusters" });
     const d = svgEl("defs");
@@ -275,7 +276,8 @@ const Live = (() => {
     e.className = "pod operator" + (p.ready ? "" : " notready") + (/crash|image/.test(word) ? " crashing" : "");
     const nm = p.name.replace(/-[a-z0-9]{8,10}-[a-z0-9]{5}$/, "");
     const tail = word || (p.kind === "klio" ? (p.node || "").replace("cnpg-demo-", "") : "");
-    e.innerHTML = `<div class="pn" title="${esc(p.name)}"><span class="dotw"></span><span class="nm">${esc(nm)}</span>${tail ? `<span class="nd"> · ${esc(tail)}</span>` : ""}</div>`;
+    const open = p.kind === "s3" && p.ready ? ` <button type="button" class="chipbtn" data-open="rustfs" title="open the RustFS console in a new tab (starts a port-forward to localhost)">console ↗</button>` : "";
+    e.innerHTML = `<div class="pn" title="${esc(p.name)}"><span class="dotw"></span><span class="nm">${esc(nm)}</span>${tail ? `<span class="nd"> · ${esc(tail)}</span>` : ""}${open}</div>`;
   }
 
   /* the laptop and the Docker VM, as two chips in the Platform strip: the demo's ceiling, and what the nodes use of it */

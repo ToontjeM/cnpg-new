@@ -177,6 +177,16 @@ function markReset() {
   b.disabled = !r.enabled; b.title = r.why;
 }
 
+/* Open a UI that lives inside the cluster (the RustFS console): the server starts a port-forward bound to 127.0.0.1 and says where it listens. */
+async function openForward(name) {
+  try {
+    const r = await api("/api/forward", { name });
+    if (r.error) return toast("Could not open it: " + r.error);
+    window.open(r.url, "_blank", "noopener");
+    toast(`${r.url} opened. The browser warns about the certificate (the demo's own CA). Login: S3_USER and S3_PASSWORD in config.env.`);
+  } catch (e) { toast("Could not open it: " + e); }
+}
+
 /* A confirmation that is not one Enter away: the safe button has the focus, and the destructive one says what it does. */
 function confirmReset() {
   return new Promise((resolve) => {

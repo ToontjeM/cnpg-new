@@ -201,6 +201,11 @@ scenario("command colors: control bold, checks, plumbing; a heredoc body is neut
   const body = ctx.__c.highlightCmd("kubectl apply -f - <<'EOF'\nkind: Cluster  # c\nEOF");
   must(/<span class="ck">kind<\/span>:/.test(body) && /<span class="cc">/.test(body), "yaml keys and comments are tinted: " + body);
 });
+scenario("the RustFS chip has a console button, only while the pod is ready", () => {
+  const s3 = (ready) => ({ ns: "default", name: "rustfs-765fb4d5b9-67x7s", node: "cnpg-demo-worker", phase: "Running", ready, deleting: false, status: ready ? "Running" : "ContainerCreating", kind: "s3", sub: "", cluster: "", restarts: 0, created: new Date(NOW - 600000).toISOString() });
+  const html = (ready) => render(base({ pods: [s3(ready)] })).platform[0].html;
+  must(/data-open="rustfs"/.test(html(true)) && !/data-open/.test(html(false)), "button only while ready");
+});
 scenario("recorded fixtures draw without throwing", () => {
   if (!fs.existsSync(FIX)) return;
   for (const f of fs.readdirSync(FIX).filter((x) => x.endsWith(".json"))) {

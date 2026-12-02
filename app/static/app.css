@@ -419,6 +419,7 @@ svg.graph text { font-family: var(--sans); }
 .cl { display: inline; } .cl-ctl { font-weight: 800; color: #ffd98a; } .cl-chk { color: #7ec8e3; } .cl-plb { color: #7f98a3; } .cl-body { color: #b7c9d1; } .cl-oth { color: #dbe9ee; }
 .cl-body .ck { color: #9fd8b5; } .cl-body .cc { color: #7f98a3; font-style: italic; }
 .dotlegend .cl-ctl { color: #8a5a00; } .dotlegend .cl-chk { color: #1d6f8a; } .dotlegend .cl-plb { color: #7f98a3; }
+.chipbtn { margin-left: 8px; border: 1px solid var(--mist); background: #fff; color: var(--slate); border-radius: 6px; padding: 1px 7px; font: 700 10px/1.4 var(--display); letter-spacing: .06em; cursor: pointer; } .chipbtn:hover { color: var(--coal); border-color: var(--coal); }
 .pod.info .dotw { background: var(--mist); } .pod.info::before { background: var(--mist); }
 
 /* WP3: platform chips and the header line */

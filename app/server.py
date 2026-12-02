@@ -453,6 +453,33 @@ def machine():
     return out
 
 
+FORWARDS = {   # the only port-forwards the page may ask for: a fixed command each, nothing from the request goes into it
+    "rustfs": lambda port: ["kubectl", "port-forward", "-n", "default", "svc/rustfs", f"{port}:9001", "--address", "127.0.0.1"],
+}
+FORWARD_PROCS = {}
+RUSTFS_PORT = int(os.environ.get("RUSTFS_CONSOLE_PORT", "9001"))
+
+
+def forward(name):
+    """Start (or find) the port-forward `name` and say where it listens: ({"url"}, None) or (None, why not). Bound to 127.0.0.1 only."""
+    if name not in FORWARDS:
+        return None, "unknown forward"
+    p = FORWARD_PROCS.get(name)
+    if not p or p.poll() is not None:
+        p = subprocess.Popen(FORWARDS[name](RUSTFS_PORT), env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=DEMO)
+        FORWARD_PROCS[name] = p
+        time.sleep(1.5)                      # a busy port or a missing service ends the process at once
+        if p.poll() is not None:
+            return None, ((p.stdout.read() or "").strip().splitlines() or ["the port-forward ended at once"])[-1][:200]
+    return {"url": f"https://localhost:{RUSTFS_PORT}/rustfs/console/"}, None   # RustFS serves TLS (cert-manager's own CA): the browser warns once
+
+
+def stop_forwards():
+    for p in FORWARD_PROCS.values():
+        if p.poll() is None:
+            p.terminate()
+
+
 def read_writer(pod):
     """The writer's last log line (step 2.5 ends every line with its counters). Runs in the pool, never in the request path."""
     global WRITER
@@ -773,6 +800,9 @@ class H(BaseHTTPRequestHandler):
             if not cmd.strip():
                 return self._send(400, {"error": "empty command"})
             return self._send(200, {"id": Job(cmd, body.get("step", "")).id})
+        if u.path == "/api/forward":
+            r, why = forward(str(body.get("name", "")))
+            return self._send(200, r) if r else self._send(400, {"error": why})
         if u.path == "/api/reset":
             return self._send(200, {"id": Job("bash app/reset.sh", "reset").id})
         if u.path == "/api/cancel":
@@ -814,3 +844,4 @@ if __name__ == "__main__":
         for _t in list(TERMS.values()):
             _t.close()
         PROXY.stop()
+        stop_forwards()
