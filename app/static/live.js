@@ -100,8 +100,11 @@ const Live = (() => {
       if (p.ready && r) lines.push(`${r.sync || "async"} · lag ${r.lag >= 1048576 ? (r.lag / 1048576).toFixed(1) + " MiB" : r.lag >= 1024 ? Math.round(r.lag / 1024) + " KiB" : r.lag > 0 ? (r.lag | 0) + " B" : r.rlag ? r.rlag + " ms" : "0 B"}`);
       else if (p.ready && p.role === "primary" && c && c.wal) lines.push(`LSN ${c.wal}`);
       else if (!p.ready) lines.push(p.deleting ? "shutting down" : p.status || "starting");
-      if (p.ready && p.role === "primary" && c && c.conns != null) lines.push(`${c.conns} backend${c.conns === 1 ? "" : "s"}`);
-      if (p.restarts) lines.push(`${p.restarts} restart${p.restarts > 1 ? "s" : ""}`);
+      // backends and restarts share one line: a fourth line would run into the PVC row at the bottom of the box
+      const extra = [];
+      if (p.ready && p.role === "primary" && c && c.conns != null) extra.push(`${c.conns} backend${c.conns === 1 ? "" : "s"}`);
+      if (p.restarts) extra.push(`${p.restarts} restart${p.restarts > 1 ? "s" : ""}`);
+      if (extra.length) lines.push(extra.join(" · "));
     }
     const dot = p.ready ? GREEN : p.deleting || s.stroke === CORAL ? CORAL : GOLD;
     const node = (p.node || "").replace("cnpg-demo-", "") || "unscheduled";
