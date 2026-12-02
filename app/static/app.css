@@ -404,6 +404,8 @@ svg.graph text { font-family: var(--sans); }
 .modal-back.min .modal-head { padding: 8px 14px; }
 .modal-back.min .modal-head h2 { font-size: 14px; } .modal-back.min .modal-sub { display: none; }
 
+.pod.info .dotw { background: var(--mist); } .pod.info::before { background: var(--mist); }
+
 /* WP3: platform chips and the header line */
 .live .lhead .hchip { font: 500 11px/1 var(--display); letter-spacing: .04em; text-transform: none; color: var(--mist); }
 .pod.crashing { border-color: var(--coral); } .pod.crashing::before, .pod.crashing .dotw { background: var(--coral); }

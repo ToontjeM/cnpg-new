@@ -30,6 +30,7 @@ import urllib.request
 import urllib.error
 
 import content
+import kube_stats
 import writer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -139,6 +140,7 @@ PROBE_SQL = """SELECT json_build_object(
           'rlag', (extract(epoch from replay_lag) * 1000)::int)), '[]'::json) FROM pg_stat_replication),
  'arch', (SELECT json_build_object('last', last_archived_wal, 'ok', archived_count, 'failed', failed_count) FROM pg_stat_archiver),
  'rows', (SELECT coalesce(sum(n_live_tup), 0) FROM pg_stat_user_tables),
+ 'conns', (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend'),
  'size', pg_database_size(current_database()))"""
 
 
@@ -314,6 +316,8 @@ def build_state():
                      "restarts": sum(c.get("restartCount", 0) for c in cs), "sidecars": sidecars,
                      "created": md.get("creationTimestamp", "")})
 
+    for p in pods:
+        p["cpu"] = CPU_M.get((p["ns"], p["name"])) if p["kind"] == "pg" else None
     pvcs = [{"ns": v["metadata"]["namespace"], "name": v["metadata"]["name"], "cluster": v["metadata"].get("labels", {}).get("cnpg.io/cluster", ""),
              "size": v["spec"]["resources"]["requests"].get("storage", ""), "bound": v["status"].get("phase") == "Bound",
              "node": v["metadata"].get("annotations", {}).get("volume.kubernetes.io/selected-node", "")} for v in pvcs_j
@@ -344,6 +348,7 @@ def build_state():
         if pr and time.time() - pr["t"] > 15:
             pr = None
         conds = {x["type"]: x["status"] for x in st.get("conditions", [])}
+        cap = next((kube_stats.parse_quantity(v["size"]) for v in pvcs if v["ns"] == ns and v["name"] == st.get("currentPrimary")), None)
         clusters.append({
             "ns": ns, "name": name, "phase": st.get("phase", "Creating"), "reason": st.get("phaseReason", ""),
             "instances": sp.get("instances", 1), "ready": st.get("readyInstances", 0), "primary": st.get("currentPrimary", ""),
@@ -355,6 +360,7 @@ def build_state():
             "wal": pr["lsn"] if pr else "", "tl": pr["tl"] if pr else None, "rows": int(pr["rows"]) if pr else None,
             "repl": pr["repl"] if pr else [], "arch": pr["arch"] if pr else None, "size": pr["size"] if pr else None,
             "ver": pr["ver"].split(" ")[0] if pr else "",
+            "conns": pr.get("conns") if pr else None, "disk": kube_stats.disk_percent(pr["size"], cap) if pr else None,
         })
 
     backups = [{"ns": b["metadata"]["namespace"], "name": b["metadata"]["name"], "cluster": b["spec"]["cluster"]["name"],
@@ -381,7 +387,7 @@ def build_state():
     state = {"connected": True, "t": time.time(), "nodes": nodes, "pods": pods, "pvcs": pvcs, "clusters": clusters, "backups": backups,
              "scheduled": sorted(names["sched"]), "poolers": poolers, "servers": servers, "ops": ops,
              "catalog": sorted(names["catalogs"]), "stores": store_chips(stores_j),
-             "writer": writer.view(WRITER, time.monotonic()),
+             "writer": writer.view(WRITER, time.monotonic()), "machine": machine(),
              "leftovers": bool(servers) or bool(names["secrets"] & {"klio-server-tls", "klio-dr-tls", "klio-server-ca"}), "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
              "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": int(os.environ.get("RUSTFS_CONSOLE_PORT", "9001"))}}
     state["done"] = content.evaluate_done(state)
@@ -391,6 +397,58 @@ def build_state():
 
 SLOW_STATE_SECS = 2.0
 WRITER = {}       # the last counter line of the writer pod: {"pod", "line", "since"}; the poller fills it, build_state only reads it
+
+
+CPU_M = {}        # (namespace, pod) -> millicores of the postgres container, filled by cpu_sampler
+CPU_PREV = {}     # (namespace, pod) -> the last kubelet sample (the state of kube_stats.advance_cpu)
+NODE_STATS = {}   # node -> {"cpu_m", "mem"} from the same summary
+DOCKER = {}       # {"cpus", "mem"} of the Docker VM, read once
+
+
+def read_docker():
+    rc, out = sh(["docker", "info", "--format", "{{.NCPU}} {{.MemTotal}}"], timeout=10)
+    try:
+        cpus, mem = out.split()[-2:]
+        DOCKER.update({"cpus": int(cpus), "mem": int(mem)})
+    except (ValueError, IndexError):
+        pass
+
+
+def cpu_sampler():
+    """Every 5 s read the kubelet stats summary of each node that holds a pod, and turn the counters into millicores. Never raises, never blocks
+    build_state(): that only reads CPU_M. A failed read leaves the old figures for a while and then they are dropped with their pods."""
+    while True:
+        try:
+            nodes = sorted({p["node"] for p in STATE.get("pods", []) if p.get("node")})
+            for n in nodes:
+                pods, node = kube_stats.parse_summary(PROXY.get(f"/api/v1/nodes/{n}/proxy/stats/summary", timeout=4))
+                if node:
+                    NODE_STATS[n] = node
+                for key, cur in pods.items():
+                    CPU_PREV[key], m = kube_stats.advance_cpu(CPU_PREV.get(key), cur)
+                    CPU_M[key] = m
+            live = {(p["ns"], p["name"]) for p in STATE.get("pods", [])}
+            for key in [k for k in CPU_PREV if k not in live]:
+                CPU_PREV.pop(key, None); CPU_M.pop(key, None)
+            for n in [n for n in NODE_STATS if n not in nodes]:
+                NODE_STATS.pop(n, None)
+        except Exception as e:  # noqa: BLE001
+            log(f"cpu sampler: {type(e).__name__}: {str(e)[:120]}")
+        time.sleep(5)
+
+
+def machine():
+    """The laptop, the Docker VM and what the nodes use, for the Platform strip. Missing parts are simply absent."""
+    out = {"cpus": os.cpu_count()}
+    try:
+        out["load"] = round(os.getloadavg()[0], 1)
+    except OSError:
+        pass
+    if DOCKER:
+        out["docker"] = dict(DOCKER)
+    if NODE_STATS:
+        out["nodes"] = {"cpu_m": sum(n["cpu_m"] for n in NODE_STATS.values()), "mem": sum(n["mem"] for n in NODE_STATS.values()), "count": len(NODE_STATS)}
+    return out
 
 
 def read_writer(pod):
@@ -741,6 +799,8 @@ class H(BaseHTTPRequestHandler):
 
 def main():
     threading.Thread(target=poller, daemon=True).start()
+    threading.Thread(target=cpu_sampler, daemon=True).start()
+    threading.Thread(target=read_docker, daemon=True).start()
     print(f"CloudNativePG Studio on http://localhost:{PORT}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
 

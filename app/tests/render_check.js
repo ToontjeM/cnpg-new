@@ -155,6 +155,24 @@ scenario("app-writer text: writing, no writes for N s, nothing when the sample i
   must(/last outage 7\.2 s/.test(html({ state: "writing", ok: 90, failed: 4, down: 0, gap: 7.2, max: 7.2 })), "the last outage must show once there was one");
   must(!/writer ·/.test(html(null)), "no sample, no text");
 });
+scenario("instance box: cpu and backends; disk badge colors at 69, 70, 85 and 86 percent; nothing when unknown", () => {
+  const withPods = (extra) => render(base({ clusters: [cluster({ conns: 7, disk: 41.3, ...extra })], pods: three().map((p) => ({ ...p, cpu: p.role === "primary" ? 71 : 12 })) }));
+  const r = withPods({});
+  must(r.pods.filter((h) => /cpu \d+m/.test(h)).length === 3 && r.pods.some((h) => /cpu 71m/.test(h)), "every ready instance must show its cpu");
+  must(r.pods.filter((h) => /7 backends/.test(h)).length === 1 && /PRIMARY/.test(r.pods.find((h) => /7 backends/.test(h))), "only the primary shows the backends");
+  const col = (d) => (withPods({ disk: d }).staticHtml.match(new RegExp(`stroke="(#[0-9a-f]+)"[^>]*/><text[^>]*>disk ${String(d).replace(".", "\\.")}%`)) || [])[1];
+  must(col(69) === "#05825f" && col(70) === "#b8921f" && col(85) === "#e96f4c" && col(86) === "#e96f4c", `badge colors wrong: ${[69, 70, 85, 86].map(col)}`);
+  must(!/disk \d/.test(withPods({ disk: null }).staticHtml), "no disk figure, no badge");
+  const none = render(base({ clusters: [cluster()], pods: three() }));
+  must(!none.pods.some((h) => /cpu \d|backends/.test(h)), "no cpu and no connections known: nothing is printed");
+});
+scenario("machine chips: the laptop and the Docker VM, absent parts left out", () => {
+  const txt = (m) => render(base({ machine: m })).platform.map((c) => c.html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+  const full = txt({ cpus: 12, load: 3.1, docker: { cpus: 18, mem: 16785379328 }, nodes: { cpu_m: 1900, mem: 6657199308, count: 5 } });
+  must(full.some((c) => /Laptop · load 3\.1 of 12 CPUs/.test(c)), "laptop chip missing: " + JSON.stringify(full));
+  must(full.some((c) => /Docker VM · 18 CPUs · 15\.6 GB · nodes use 1\.9 cores · 6\.2 GB/.test(c)), "Docker VM chip wrong: " + JSON.stringify(full));
+  must(txt({ cpus: 12 }).length === 0, "nothing known, no chips");
+});
 scenario("recorded fixtures draw without throwing", () => {
   if (!fs.existsSync(FIX)) return;
   for (const f of fs.readdirSync(FIX).filter((x) => x.endsWith(".json"))) {

@@ -99,6 +99,7 @@ const Live = (() => {
       if (p.ready && r) lines.push(`${r.sync || "async"} · lag ${r.lag >= 1048576 ? (r.lag / 1048576).toFixed(1) + " MiB" : r.lag >= 1024 ? Math.round(r.lag / 1024) + " KiB" : r.lag > 0 ? (r.lag | 0) + " B" : r.rlag ? r.rlag + " ms" : "0 B"}`);
       else if (p.ready && p.role === "primary" && c && c.wal) lines.push(`LSN ${c.wal}`);
       else if (!p.ready) lines.push(p.deleting ? "shutting down" : p.status || "starting");
+      if (p.ready && p.role === "primary" && c && c.conns != null) lines.push(`${c.conns} backend${c.conns === 1 ? "" : "s"}`);
       if (p.restarts) lines.push(`${p.restarts} restart${p.restarts > 1 ? "s" : ""}`);
     }
     const dot = p.ready ? GREEN : p.deleting || s.stroke === CORAL ? CORAL : GOLD;
@@ -110,6 +111,7 @@ const Live = (() => {
       <text x="12" y="40" font-size="10" font-weight="700" letter-spacing=".1em" fill="${s.tx === "#fff" ? GOLD : s.stroke === CORAL ? CORAL : SLATE}">${esc(s.tag)}</text>
       ${lines.map((l, i) => `<text x="12" y="${58 + i * 15}" font-size="11.5" fill="${sub}">${esc(l)}</text>`).join("")}
       <text x="${w - 10}" y="${ht - 8}" text-anchor="end" font-size="9.5" fill="${sub}">${esc(node)}</text>
+      ${p.ready && p.cpu != null ? `<text x="${w - 10}" y="${ht - 21}" text-anchor="end" font-size="9.5" fill="${sub}">cpu ${p.cpu}m</text>` : ""}
       <g transform="translate(12,${ht - 18})"><rect width="11" height="8" rx="2" fill="none" stroke="${sub}" stroke-width="1.1"/><text x="16" y="7.5" font-size="9.5" fill="${sub}">${p.kind === "job" ? "helper job" : "PVC data + WAL"}</text></g>`;
   }
 
@@ -148,6 +150,13 @@ const Live = (() => {
     S.push(`<rect x="${cx0}" y="${y0 + 44}" width="${cw}" height="${ph + 100}" rx="12" fill="none" stroke="${MIST}" stroke-dasharray="6 5"/>
       <text x="${cx0 + 14}" y="${y0 + 63}" font-size="10" font-weight="700" letter-spacing=".12em" fill="${SLATE}">CLUSTER ${esc(c.name.toUpperCase())}${c.bootstrap === "recovery" ? " · RECOVERED" : ""}</text>
       <text x="${cx0 + cw - 14}" y="${y0 + 63}" text-anchor="end" font-size="11" font-weight="500" fill="${col}">${esc(c.hibernated ? "hibernated" : c.phase || "creating…")}${c.target && c.primary && c.target !== c.primary ? ` · switching to ${esc(c.target)}` : ""}</text>`);
+    // how full the primary's volume is (database size over the volume capacity; green below 70, gold from 70, coral from 85)
+    if (c.disk != null) {
+      const dc = c.disk >= 85 ? CORAL : c.disk >= 70 ? "#b8921f" : GREEN;
+      S.push(`<g><title>${esc("size of the app database over the capacity of the primary's volume. WAL and other databases are not counted, so the real figure is higher.")}</title>` +
+        `<rect x="200" y="${y0 + 38}" width="76" height="14" rx="7" fill="#fff" stroke="${dc}" stroke-width="1.2"/>` +
+        `<text x="238" y="${y0 + 48}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${dc}">disk ${c.disk}%</text></g>`);
+    }
     // services
     const real = members.filter((p) => p.kind === "pg"), idx = {};
     items.forEach((p, i) => { if (p.name) idx[p.name] = i; });
@@ -265,6 +274,23 @@ const Live = (() => {
     e.innerHTML = `<div class="pn" title="${esc(p.name)}"><span class="dotw"></span><span class="nm">${esc(nm)}</span>${tail ? `<span class="nd"> · ${esc(tail)}</span>` : ""}</div>`;
   }
 
+  /* the laptop and the Docker VM, as two chips in the Platform strip: the demo's ceiling, and what the nodes use of it */
+  const gb = (b) => (b / 1073741824).toFixed(1) + " GB";
+  function machineChips(m) {
+    if (!m) return [];
+    const chips = [];
+    if (m.load != null) chips.push({ key: "machine:host", name: "Laptop", detail: `load ${m.load} of ${m.cpus} CPUs` });
+    const bits = [];
+    if (m.docker) bits.push(`${m.docker.cpus} CPUs · ${gb(m.docker.mem)}`);
+    if (m.nodes) bits.push(`nodes use ${(m.nodes.cpu_m / 1000).toFixed(1)} cores · ${gb(m.nodes.mem)}`);
+    if (bits.length) chips.push({ key: "machine:vm", name: "Docker VM", detail: bits.join(" · ") });
+    return chips;
+  }
+  function updateInfoChip(e, c) {
+    e.className = "pod operator info";
+    e.innerHTML = `<div class="pn"><span class="dotw"></span><span class="nm">${esc(c.name)}</span><span class="nd"> · ${esc(c.detail)}</span></div>`;
+  }
+
   /* an ObjectStore is a custom resource, not a pod: one chip in the same style, with the bucket it really points at */
   function updateStoreChip(e, s) {
     e.className = "pod operator";
@@ -293,8 +319,13 @@ const Live = (() => {
       if (!e) { e = h("div"); podEls.set(key, e); ctrlPods.append(e); }
       updateStoreChip(e, s);
     });
+    machineChips(st.machine).forEach((c) => {
+      seen.add(c.key); let e = podEls.get(c.key);
+      if (!e) { e = h("div"); podEls.set(c.key, e); ctrlPods.append(e); }
+      updateInfoChip(e, c);
+    });
     for (const [k, e] of podEls) if (!seen.has(k)) { podEls.delete(k); e.remove(); }
-    ctrl.style.display = plat.length || stores.length ? "" : "none";
+    ctrl.style.display = plat.length || stores.length || st.machine ? "" : "none";
     chip.textContent = headline(st);
 
     // graph

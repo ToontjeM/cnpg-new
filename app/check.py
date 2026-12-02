@@ -12,6 +12,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import content  # noqa: E402
+import kube_stats  # noqa: E402
 import writer  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -31,6 +32,34 @@ def version_copies():
     for f in sorted(set(files) - skip):
         text = open(f, encoding="utf-8", errors="replace").read()
         out += [f"{os.path.relpath(f, ROOT)} types the image tag {tag}: take it from config.env" for tag in tags if re.search(rf"(?<![\d.]){re.escape(tag)}(?![\d])", text)]
+    return out
+
+
+def stats_problems():
+    """app/kube_stats.py: quantities, disk percentage and the CPU rules (None on a first sample, a restart, a new pod; same stamp keeps the figure)."""
+    k = kube_stats
+    out = []
+    eq = [("1Gi", k.parse_quantity("1Gi"), 1073741824), ("500Mi", k.parse_quantity("500Mi"), 524288000), ("2G", k.parse_quantity("2G"), 2000000000),
+          ("junk", k.parse_quantity("junk"), None), ("None", k.parse_quantity(None), None),
+          ("41.3 percent", k.disk_percent(443453644, 1073741824), 41.3), ("no capacity", k.disk_percent(5, 0), None), ("no size", k.disk_percent(None, 100), None)]
+    out += [f"kube_stats: {name} gave {got}, expected {want}" for name, got, want in eq if got != want]
+    a = {"uid": "u1", "ts": 100.0, "nano": 1_000_000_000}
+    s1, m1 = k.advance_cpu(None, a)
+    s2, m2 = k.advance_cpu(s1, {"uid": "u1", "ts": 110.0, "nano": 1_000_000_000 + 1_500_000_000})       # 1.5 core-seconds in 10 s = 150m
+    s3, m3 = k.advance_cpu(s2, {"uid": "u1", "ts": 110.0, "nano": 9_000_000_000})                      # same stamp: keep the last figure
+    s4, m4 = k.advance_cpu(s3, {"uid": "u1", "ts": 120.0, "nano": 100})                                # the counter went down: a restart
+    s5, m5 = k.advance_cpu(s2, {"uid": "u2", "ts": 120.0, "nano": 5_000_000_000})                      # another pod under the same name
+    s6, m6 = k.advance_cpu(s2, {"uid": "u1", "ts": 90.0, "nano": 5_000_000_000})                       # the clock went back
+    got = [m1, m2, m3, m4, m5, m6]
+    if got != [None, 150, 150, None, None, None]:
+        out.append(f"kube_stats.advance_cpu gave {got}, expected [None, 150, 150, None, None, None]")
+    summary = {"node": {"cpu": {"usageNanoCores": 678824548}, "memory": {"workingSetBytes": 1757261824}},
+               "pods": [{"podRef": {"name": "pg-main-1", "namespace": "demo", "uid": "u1"},
+                         "containers": [{"name": "bootstrap"}, {"name": "postgres", "cpu": {"time": "2026-12-02T22:00:00Z", "usageCoreNanoSeconds": 4200}}]},
+                        {"podRef": {"name": "other", "namespace": "demo", "uid": "u9"}, "containers": [{"name": "x", "cpu": {"usageCoreNanoSeconds": 1}}]}]}
+    pods, node = k.parse_summary(summary)
+    if list(pods) != [("demo", "pg-main-1")] or pods[("demo", "pg-main-1")]["nano"] != 4200 or node != {"cpu_m": 679, "mem": 1757261824}:
+        out.append(f"kube_stats.parse_summary gave {pods} and {node}")
     return out
 
 
@@ -82,6 +111,7 @@ def problems():
             for t in tabs if {"id", "nav", "icon", "eyebrow", "title", "lede", "concepts", "docs", "steps"} - t.keys()]
     out += version_copies()
     out += writer_problems()
+    out += stats_problems()
     return out, len(steps), len(tabs)
 
 
