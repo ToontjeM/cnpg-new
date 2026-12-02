@@ -2,7 +2,7 @@
 
 An interactive, GUI-driven demo of **CloudNativePG on Kubernetes**, running entirely on a local **kind** cluster. It covers installing the operator, deploying and scaling a cluster, backups to S3 with **Barman Cloud**, point-in-time recovery, failover, fencing, hibernation, minor and major upgrades, and the experimental **Klio** backup server.
 
-It rebuilds the script-driven demo in `../cnpg` as a walk-through. Every step shows the exact command, lets you edit it, and runs it. A **Live cluster** panel next to the steps shows the nodes, pods, replication, WAL archive, backups and Klio at every moment, so the audience sees what Kubernetes does about each command.
+It rebuilds an earlier script-driven demo (numbered shell scripts, no longer in this repository) as a walk-through. Every step shows the exact command, lets you edit it, and runs it. A **Live cluster** panel next to the steps shows the nodes, pods, replication, WAL archive, backups and Klio at every moment, so the audience sees what Kubernetes does about each command.
 
 ![The Cluster tab with the Live cluster panel](docs/screenshot.png)
 
@@ -25,7 +25,7 @@ open http://localhost:8090
 | 06 Upgrades | Three kinds of upgrade | minor update via the catalog, in-place major upgrade 16 to 17, operator upgrade |
 | 07 Klio | A backup server instead of a bucket | Klio operator, mTLS, shared server on a reserved node, dedup growth, PITR, RPO comparison against Barman, Tier 2 recovery with a DR server |
 
-The tab and step order follows the numbered scripts of `../cnpg`: install (01-05), status and data (06-07), backup (08-09), restore and PITR (12, 16-19), failover and scale (13-15), fencing and hibernation (30-33), upgrades (10-11, 41). Where a better way to show the same thing existed, it was used instead:
+The tab and step order follows the numbered scripts of that earlier demo (historical: the folder it lived in could not be found, so the mapping below cannot be checked against the scripts): install (01-05), status and data (06-07), backup (08-09), restore and PITR (12, 16-19), failover and scale (13-15), fencing and hibernation (30-33), upgrades (10-11, 41). Where a better way to show the same thing existed, it was used instead:
 
 | Original script | Here |
 |---|---|
@@ -81,6 +81,8 @@ flowchart LR
 * Internet access: GitHub (operator and plugin manifests, the RustFS sample), `ghcr.io` (PostgreSQL, Klio and plugin images), Docker Hub (`amazon/aws-cli`)
 * Optional: `psql` on the host, to use the NodePort `localhost:15432` yourself (step 2.3 mentions it)
 
+For development only: `node` (already needed for `node --check`) runs `node app/tests/render_check.js`, and `python3 app/check.py` needs nothing else.
+
 Works natively on Apple Silicon and x86. No EDB subscription token is needed: this uses the community operator and images.
 
 ## Demo flow (about 45 minutes, plus waiting)
@@ -108,6 +110,8 @@ app/server.py      the server: runs commands, polls the cluster, SQL console
 app/content.py     tabs 1-4: the narrative and the command of every step
 app/content_more.py  tabs 5-7
 app/reset.sh       what the Reset button runs
+app/check.py       checks that the step wiring is consistent (no cluster needed)
+app/tests/         render_check.js: runs the Live graph in Node on recorded and built states (no browser)
 app/static/        the front end (index.html, app.css, app.js, live.js)
 state/, keys/      generated, git-ignored (kubeconfig, UI log, Age key pair)
 ```

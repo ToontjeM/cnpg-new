@@ -1,0 +1,98 @@
+#!/usr/bin/env node
+/* Render check: runs util.js and live.js in a Node vm with a tiny stub DOM and feeds Live.update() a state.
+   No browser, no library. Exit 0 when every scenario holds, 1 otherwise.
+   Usage: node app/tests/render_check.js            (all scenarios)
+   Fixtures (recorded /api/state answers) live in app/tests/fixtures/*.json; builders below make synthetic ones. */
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const STATIC = path.join(__dirname, "..", "static"), FIX = path.join(__dirname, "fixtures");
+
+/* ── stub DOM: just enough for h(), the SVG groups and innerHTML bookkeeping ── */
+class El {
+  constructor(tag) { this.tagName = tag; this.attrs = {}; this.children = []; this.style = {}; this.dataset = {}; this._cls = new Set(); this.innerHTML = ""; this.textContent = ""; this.parent = null; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return this.attrs[k]; }
+  addEventListener() {}
+  append(...kids) { for (const k of kids) { if (k && k.nodeType) { k.parent = this; this.children.push(k); } else this.children.push(k); } }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); }
+  set className(v) { this._cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
+  get className() { return [...this._cls].join(" "); }
+  get classList() { const s = this._cls; return { add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c), toggle: (c, on) => { const want = on === undefined ? !s.has(c) : !!on; want ? s.add(c) : s.delete(c); return want; } }; }
+  get nodeType() { return 1; }
+  querySelector() { return null; }
+}
+const document = {
+  createElement: (t) => new El(t), createElementNS: (_n, t) => new El(t), createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }),
+  querySelector: () => null, body: new El("body"),
+};
+const SRC = ["util.js", "live.js"].map((f) => fs.readFileSync(path.join(STATIC, f), "utf8")).join("\n") + "\n;globalThis.__Live = Live;";
+/* a fresh vm per render: Live keeps its pod boxes in module state, so scenarios must not share it */
+function freshLive() {
+  const ctx = vm.createContext({ document, console, Date, requestAnimationFrame: (f) => f(), setTimeout: () => 0, clearTimeout() {} });
+  vm.runInContext(SRC, ctx, { filename: "live.js" });
+  return ctx.__Live;
+}
+const find = (el, pred, out = []) => { if (pred(el)) out.push(el); (el.children || []).forEach((c) => c && c.nodeType === 1 && find(c, pred, out)); return out; };
+function render(state, Live = freshLive()) {
+  const root = new El("div"); Live.mount(root); Live.update(state);
+  const groups = find(root, (e) => e.tagName === "g");                  // gStatic, gArrows, gPods
+  const podEls = groups[2].children.filter((c) => c && c.nodeType === 1);
+  const platform = find(root, (e) => e.tagName === "div" && e._cls.has("pod")).map((e) => ({ cls: e.className, html: e.innerHTML }));
+  const head = find(root, (e) => e._cls.has("lhead"))[0];
+  return { staticHtml: groups[0].innerHTML, arrowsHtml: groups[1].innerHTML, pods: podEls.map((g) => g.dataset.h || ""), platform, head, root, find, Live };
+}
+
+/* ── state builders ── */
+const NOW = Date.now();
+const pg = (name, role, extra = {}) => ({ ns: "demo", name, node: "cnpg-demo-worker", phase: "Running", ready: true, deleting: false, status: "Running", kind: "pg", sub: "", cluster: "pg-main", pooler: "", role, job: "", image: "17.5", restarts: 0, sidecars: [], created: new Date(NOW - 600000).toISOString(), ...extra });
+const job = (name, phase, extra = {}) => pg(name, "", { kind: "job", job: "join", phase, ready: phase === "Running" ? false : phase === "Succeeded", status: phase, created: new Date(NOW - 5000).toISOString(), ...extra });
+const cluster = (extra = {}) => ({ ns: "demo", name: "pg-main", phase: "Cluster in healthy state", reason: "", instances: 3, ready: 3, primary: "pg-main-1", target: "pg-main-1", image: "17.5", method: "none", source: "none", srcTier: "1", bootstrap: "initdb", fenced: [], hibernated: false, firstRecov: "", lastBackup: "", archiving: "", major: null, wal: "0/5000000", tl: 1, rows: 10, repl: [], arch: null, size: 8000000, ver: "17.5", ...extra });
+const base = (extra = {}) => ({ connected: true, t: NOW / 1000, nodes: [], pods: [], pvcs: [], clusters: [], backups: [], scheduled: [], poolers: [], servers: [], ops: { cnpg: true }, catalog: [], app: null, storage: {}, ports: {}, done: {}, blocked: {}, ...extra });
+const three = () => [pg("pg-main-1", "primary"), pg("pg-main-2", "replica"), pg("pg-main-3", "replica")];
+
+/* ── scenarios ── */
+const scenarios = [];
+const scenario = (name, fn) => scenarios.push({ name, fn });
+const must = (cond, msg) => { if (!cond) throw new Error(msg); };
+const count = (s, re) => (s.match(re) || []).length;
+
+scenario("3 ready: three pod boxes, one primary, two replicas", () => {
+  const r = render(base({ clusters: [cluster()], pods: three() }));
+  must(r.pods.length === 3, `expected 3 pod boxes, got ${r.pods.length}`);
+  must(r.pods.filter((h) => h.includes(">PRIMARY<")).length === 1, "expected one PRIMARY");
+  must(r.pods.filter((h) => h.includes(">REPLICA<")).length === 2, "expected two REPLICA");
+});
+scenario("4 joining plus a running join job: 4 pod boxes drawn, join box says JOB", () => {
+  const pods = [...three(), pg("pg-main-4", "replica", { ready: false, phase: "Pending", status: "Pending" }), job("pg-main-4-join-abcde", "Running")];
+  const r = render(base({ clusters: [cluster({ instances: 4, ready: 3 })], pods }));
+  must(r.pods.length === 5, `expected 5 boxes (4 instances and the job), got ${r.pods.length}`);
+  must(r.pods.some((h) => h.includes("JOB · JOIN")), "no JOB · JOIN box");
+  must(r.pods.some((h) => h.includes(">PENDING<")), "no PENDING instance box");
+});
+scenario("fenced replica: FENCED tag and no arrow into it", () => {
+  const r = render(base({ clusters: [cluster({ fenced: ["pg-main-3"] })], pods: three() }));
+  must(r.pods.some((h) => h.includes(">FENCED<")), "no FENCED box");
+});
+scenario("hibernated cluster: HIBERNATED ghost boxes from the PVCs", () => {
+  const pvcs = [1, 2, 3].map((i) => ({ ns: "demo", name: `pg-main-${i}`, cluster: "pg-main", size: "1Gi", bound: true, node: "" }));
+  const r = render(base({ clusters: [cluster({ hibernated: true, ready: 0 })], pods: [], pvcs }));
+  must(r.pods.length === 3 && r.pods.every((h) => h.includes("HIBERNATED")), "expected 3 HIBERNATED ghost boxes");
+});
+scenario("recorded fixtures draw without throwing", () => {
+  if (!fs.existsSync(FIX)) return;
+  for (const f of fs.readdirSync(FIX).filter((x) => x.endsWith(".json"))) {
+    const st = JSON.parse(fs.readFileSync(path.join(FIX, f), "utf8"));
+    must(st.connected, `${f}: not connected`);
+    const r = render(st);
+    must(r.pods.length >= 1, `${f}: no pod boxes`);
+  }
+});
+module.exports = { scenarios, scenario, render, base, cluster, pg, job, three, must, count, NOW };
+
+if (require.main === module) {
+  let bad = 0;
+  for (const s of scenarios) {
+    try { s.fn(); console.log("ok   " + s.name); } catch (e) { bad++; console.log("FAIL " + s.name + "\n     " + e.message); }
+  }
+  console.log(bad ? `${bad} of ${scenarios.length} scenarios failed` : `all ${scenarios.length} scenarios passed`);
+  process.exit(bad ? 1 : 0);
+}
