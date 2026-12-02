@@ -409,6 +409,16 @@ svg.graph text { font-family: var(--sans); }
 .evs .ev .el { color: var(--slate); font-variant-numeric: tabular-nums; } .evs .ev .ek { color: var(--coal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .evs .ev .er { font-weight: 700; } .evs .ev .em { color: var(--slate); word-break: break-word; }
 .evs .ev.warn .er, .evs .ev.warn .em { color: var(--coral); } .evs .ev.none { color: var(--slate); display: block; }
+/* WP9: the command card: second title, colored command view */
+.step-head .ttl { flex: 1; min-width: 0; } .step-head .ttl h3 { flex: none; }
+.step-head .what { font: 500 12px/1.4 var(--mono); color: var(--slate); margin-top: 3px; text-transform: none; letter-spacing: 0; }
+.cmdwrap { background: var(--abyss); }
+.cmdview { margin: 0; padding: 14px; font: 500 12.5px/1.6 var(--mono); color: #dbe9ee; white-space: pre; overflow: auto; cursor: text; min-height: 60px; max-height: 70vh; }
+.cmdview:focus { outline: none; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 60%, transparent); }
+.cmdwrap:not(.editing) textarea.cmd { display: none; } .cmdwrap.editing .cmdview { display: none; }
+.cl { display: inline; } .cl-ctl { font-weight: 800; color: #ffd98a; } .cl-chk { color: #7ec8e3; } .cl-plb { color: #7f98a3; } .cl-body { color: #b7c9d1; } .cl-oth { color: #dbe9ee; }
+.cl-body .ck { color: #9fd8b5; } .cl-body .cc { color: #7f98a3; font-style: italic; }
+.dotlegend .cl-ctl { color: #8a5a00; } .dotlegend .cl-chk { color: #1d6f8a; } .dotlegend .cl-plb { color: #7f98a3; }
 .pod.info .dotw { background: var(--mist); } .pod.info::before { background: var(--mist); }
 
 /* WP3: platform chips and the header line */

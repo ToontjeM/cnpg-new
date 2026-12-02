@@ -184,6 +184,23 @@ scenario("events card: newest first with +MM:SS, a hostile message is plain text
   must(/\(x3\)/.test(evHtml) && /ev warn/.test(evHtml), "a repeated warning must show its count and the warn class");
   must(/no events yet/.test(find(render(base({ events: [] })).root, (e) => e._cls.has("evs"))[0].innerHTML), "empty list must say so");
 });
+scenario("command colors: control bold, checks, plumbing; a heredoc body is neutral; everything is escaped", () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(STATIC, "cmdcolor.js"), "utf8") + "\n;globalThis.__c = { classifyCmd, highlightCmd };", ctx);
+  const cls = (text) => ctx.__c.classifyCmd(text).map((l) => l.cls).join(",");
+  must(cls("kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: X\nEOF\nkubectl get cluster") === "ctl,body,body,ctl,chk", "heredoc: " + cls("kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: X\nEOF\nkubectl get cluster"));
+  must(cls("kubectl scale cluster pg-main --replicas=4") === "ctl" && cls("kubectl cnpg promote pg-main $T") === "ctl" && cls("helm upgrade --install a b") === "ctl", "control verbs");
+  must(cls("kubectl get pods\nkubectl cnpg status pg-main\nkubectl wait --for=condition=Ready cluster/x\nkubectl logs deploy/a") === "chk,chk,chk,chk", "check verbs");
+  must(cls("echo hi\nsleep 5\nPOD=$(date)\nuntil true; do\n# note\ndone") === "plb,plb,plb,plb,plb,plb", "plumbing");
+  must(cls("POD=$(kubectl get cluster -o name)") === "chk" && cls("B=$(kubectl create -f x)") === "ctl", "an assignment takes the class of the command inside it");
+  must(cls("kubectl -n klio delete server s") === "ctl", "kubectl -n ns verb");
+  must(cls('kubectl cnpg psql pg-main -- -d app -c "select 1"') === "chk" && cls('kubectl cnpg psql pg-main -- -d app -c "insert into t values (1)"') === "ctl", "psql: select is a check, insert is control");
+  must(cls("kubectl apply -f \\\n  https://x/y.yaml\nkubectl get pods") === "ctl,ctl,chk", "a backslash continuation keeps the class: " + cls("kubectl apply -f \\\n  https://x/y.yaml\nkubectl get pods"));
+  const html = ctx.__c.highlightCmd('echo "<img src=x onerror=alert(1)>" && kubectl get pods');
+  must(!/<img/.test(html) && /&lt;img/.test(html) && /cl-plb/.test(html), "the line must be escaped: " + html);
+  const body = ctx.__c.highlightCmd("kubectl apply -f - <<'EOF'\nkind: Cluster  # c\nEOF");
+  must(/<span class="ck">kind<\/span>:/.test(body) && /<span class="cc">/.test(body), "yaml keys and comments are tinted: " + body);
+});
 scenario("recorded fixtures draw without throwing", () => {
   if (!fs.existsSync(FIX)) return;
   for (const f of fs.readdirSync(FIX).filter((x) => x.endsWith(".json"))) {

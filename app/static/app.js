@@ -373,6 +373,7 @@ function tabPage(t) {
   page.append(h("div", { class: "wrap" },
     h("div", { class: "masthead" }, h("div", { class: "bar" }),
       h("div", {}, h("div", { class: "eyebrow" }, t.eyebrow), h("h1", {}, t.title), h("p", { class: "lede", html: t.lede }))),
+    h("p", { class: "dotlegend cmdlegend" }, h("span", { class: "cl cl-ctl" }, "bold"), " changes the cluster or the data.   ", h("span", { class: "cl cl-chk" }, "blue"), " shows the consequence: the way to check and learn.   ", h("span", { class: "cl cl-plb" }, "grey"), " is plumbing. Click a command to edit it."),
     h("p", { class: "dotlegend" }, h("i", { class: "d done" }), " done: the cluster confirms it, and it survives a reload.   ", h("i", { class: "d ran" }), " ran: you ran it in this page; nothing in the cluster proves it, and it is forgotten on reload."),
     h("div", { class: "concepts" }, t.concepts.map((c) => h("div", { class: "concept" }, h("h4", {}, c.h), h("p", { html: c.p })))),
     t.steps.map((s) => stepCard(s)),
@@ -387,7 +388,14 @@ function stepCard(s) {
   const result = h("div", { class: "result", "aria-live": "polite" });
   const run = h("button", { class: "mini run" }, "Run");
   const stop = h("button", { class: "mini stop", style: "display:none" }, "Stop");
-  const reset = h("button", { class: "mini", title: "restore the original command", onclick: () => { ta.value = s.cmd; } }, "Reset");
+  // the command is shown colored (control commands bold, checks blue, plumbing grey); a click or the keyboard switches to the plain editable box, leaving it colors again
+  const view = h("pre", { class: "cmdview", tabindex: "0", title: "click to edit the command" });
+  const wrap = h("div", { class: "cmdwrap" }, view, ta);
+  const showView = () => { view.innerHTML = highlightCmd(ta.value); wrap.classList.remove("editing"); };
+  const edit = () => { wrap.classList.add("editing"); ta.focus(); };
+  view.addEventListener("click", edit); view.addEventListener("focus", edit); ta.addEventListener("blur", showView);
+  showView();
+  const reset = h("button", { class: "mini", title: "restore the original command", onclick: () => { ta.value = s.cmd; showView(); } }, "Reset");
   let jobId = 0, card;
   // a missing prerequisite is told by the Run button alone: greyed out, and the reasons on hover
   const gate = (list) => {
@@ -434,12 +442,12 @@ function stepCard(s) {
   const body = h("div", { class: "step-body" },
     h("p", { class: "why", html: s.why }),
     h("div", { class: "sqlbox" },
-      h("div", { class: "sqlbar" }, h("span", {}, "Command"), h("span", { class: "grow" }), reset, stop, run), ta),
+      h("div", { class: "sqlbar" }, h("span", {}, "Command"), h("span", { class: "grow" }), reset, stop, run), wrap),
     result,
     s.note ? h("p", { class: "note", html: s.note }) : null);
 
   card = h("div", { class: "step" + (s.danger ? " danger" : ""), "data-id": s.id, "data-derived": s.has_done ? "1" : "0" },
-    h("div", { class: "step-head" }, h("span", { class: "num" }, s.id), h("h3", {}, s.title),
+    h("div", { class: "step-head" }, h("span", { class: "num" }, s.id), h("div", { class: "ttl" }, h("h3", {}, s.title), s.what ? h("div", { class: "what" }, s.what) : null),
       h("span", { class: "state" }, h("i"), h("span", {}, s.has_done ? "to do" : ""))),
     body);
   card.gate = gate;

@@ -17,7 +17,7 @@ import writer  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-REQUIRED = {"id", "title", "why", "cmd"}
+REQUIRED = {"id", "title", "why", "cmd", "what"}
 
 
 def version_copies():
@@ -112,6 +112,7 @@ def problems():
     out = []
     out += [f"duplicate step id {i}" for i in sorted({i for i in ids if ids.count(i) > 1})]
     out += [f"step {s.get('id', '?')} lacks {sorted(REQUIRED - s.keys())}" for s in steps if REQUIRED - s.keys()]
+    out += [f"step {s['id']}: `what` must be one non-empty line, got {s['what']!r}" for s in steps if "what" in s and (not str(s["what"]).strip() or "\n" in str(s["what"]))]
     out += [f"NEEDS names step {k}, which does not exist" for k in content.NEEDS if k not in ids]
     out += [f"STEP_RULES names step {k}, which does not exist" for k in content.STEP_RULES if k not in ids]
     out += [f"NEEDS[{s}] names requirement {k}, which is not in REQS"

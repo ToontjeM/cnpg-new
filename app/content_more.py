@@ -43,11 +43,11 @@ def tabs():
             ],
             "docs": [("Failure modes", f"{DOCS}/failure_modes/"), ("Fencing", f"{DOCS}/fencing/"), ("Hibernation", f"{DOCS}/declarative_hibernation/")],
             "steps": [
-                {"id": "5.1", "title": "Watch the writer", "done": lambda s: any(p["kind"] == "app" and p["ready"] for p in s.get("pods", [])),
+                {"id": "5.1", "title": "Watch the writer", "what": "kubectl logs of the writer, kubectl get pods", "done": lambda s: any(p["kind"] == "app" and p["ready"] for p in s.get("pods", [])),
                  "why": "Before we break anything: the writer inserts a row every half second and prints the IP of the pod that took it. "
                         "If you skipped step 2.5, run that first.",
                  "cmd": "kubectl logs deploy/app-writer --tail=6\n\nkubectl get pods -l cnpg.io/cluster=pg-main -o wide " + LABELS},
-                {"id": "5.2", "title": "Failover: kill the primary", "danger": True,
+                {"id": "5.2", "title": "Failover: kill the primary", "what": "kubectl delete pod and pvc of the primary, --force", "danger": True,
                  "why": "Delete the primary's pod <i>and</i> its volume, without grace. This is the worst day: the data of that instance is gone. "
                         "Watch the <b>Live cluster</b> panel: a replica turns gold, the writer line jumps to it, and a new replica is cloned from the new primary.",
                  "cmd": """PRIMARY=$(kubectl get cluster pg-main -o jsonpath='{.status.currentPrimary}')
@@ -63,7 +63,7 @@ echo; echo "Writes that failed or stalled during the failover:"; kubectl logs de
 echo; echo "writer counters (since the writer started):"; kubectl logs deploy/app-writer --tail=1
 echo; echo "And now:"; kubectl logs deploy/app-writer --tail=3""",
                  "note": "A few writes may have failed or stalled for a moment. None that were acknowledged are lost: a synchronous replica had them."},
-                {"id": "5.3", "title": "Switchover: promote a replica on purpose",
+                {"id": "5.3", "title": "Switchover: promote a replica on purpose", "what": "kubectl cnpg promote to a replica",
                  "why": "<code>kubectl cnpg promote</code> is the planned version. Pick any replica and make it the primary.",
                  "cmd": """TARGET=$(kubectl get pods -l cnpg.io/cluster=pg-main,cnpg.io/instanceRole=replica -o jsonpath='{.items[0].metadata.name}')
 kubectl cnpg promote pg-main $TARGET
@@ -71,14 +71,14 @@ kubectl wait --for=jsonpath='{.status.currentPrimary}'=$TARGET cluster/pg-main -
 kubectl wait --for=condition=Ready cluster/pg-main --timeout=300s
 kubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole
 echo; echo "writer counters (since the writer started):"; kubectl logs deploy/app-writer --tail=1"""},
-                {"id": "5.4", "title": "Rolling restart",
+                {"id": "5.4", "title": "Rolling restart", "what": "kubectl cnpg restart pg-main",
                  "why": "Change of a parameter that needs a restart, or just a restart: the operator restarts the replicas one at a time, "
                         "then <b>switches over</b> to an updated replica and restarts the old primary last. That is "
                         "<code>primaryUpdateMethod: switchover</code>, set in step 2.1. The default, <code>restart</code>, restarts the primary in place: "
                         "the database is down until it has shut down, and with open connections that can take minutes.",
                  "cmd": "kubectl cnpg restart pg-main\n\nsleep 8\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=600s\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole\necho; echo \"writer counters (since the writer started):\"; kubectl logs deploy/app-writer --tail=1",
                  "note": "Watch the <b>Live cluster</b> panel: the replicas restart one by one, then a replica turns gold and becomes the new primary. Compare the writer's <code>gap</code> with the failover in 5.2 and the switchover in 5.3."},
-                {"id": "5.5", "title": "Fence a replica",
+                {"id": "5.5", "title": "Fence a replica", "what": "kubectl cnpg fencing on, one replica",
                  "why": "A fenced instance has Postgres shut down but the pod stays up, so you can inspect its volume. It is excluded from the services and "
                         "from the cluster's health. Look for the lock in the panel.",
                  "cmd": """REPLICA=$(kubectl get pods -l cnpg.io/cluster=pg-main,cnpg.io/instanceRole=replica -o jsonpath='{.items[0].metadata.name}')
@@ -86,10 +86,10 @@ kubectl cnpg fencing on pg-main $REPLICA
 sleep 6
 kubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole
 kubectl get cluster pg-main -o jsonpath='{.metadata.annotations.cnpg\\.io/fencedInstances}'; echo"""},
-                {"id": "5.6", "title": "Remove the fence",
+                {"id": "5.6", "title": "Remove the fence", "what": "kubectl cnpg fencing off '*'",
                  "why": "One command, and the instance catches up from the primary.",
                  "cmd": "kubectl cnpg fencing off pg-main '*'\n\nsleep 4\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=300s\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole"},
-                {"id": "5.7", "title": "Fence the primary", "danger": True,
+                {"id": "5.7", "title": "Fence the primary", "what": "kubectl cnpg fencing on, the primary", "danger": True,
                  "why": "Fencing the primary is a different story: nothing is promoted. Postgres on the primary shuts down, <b>no failover happens</b>, "
                         "and applications are interrupted until you lift the fence. Use it only when you must be sure nothing can change data on that pod.",
                  "cmd": """PRIMARY=$(kubectl get cluster pg-main -o jsonpath='{.status.currentPrimary}')
@@ -97,14 +97,14 @@ kubectl cnpg fencing on pg-main $PRIMARY
 sleep 8
 kubectl logs deploy/app-writer --tail=3""",
                  "note": "Watch the <b>Live cluster</b> panel: the primary gets its lock, no replica turns gold, and the writer stops writing."},
-                {"id": "5.8", "title": "Lift the primary's fence",
+                {"id": "5.8", "title": "Lift the primary's fence", "what": "kubectl cnpg fencing off '*'",
                  "why": "The same command as before. The primary starts again as the primary, without a failover, and the writer carries on.",
                  "cmd": "kubectl cnpg fencing off pg-main '*'\n\nsleep 4\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=300s\nkubectl logs deploy/app-writer --tail=3"},
-                {"id": "5.9", "title": "Hibernate the cluster",
+                {"id": "5.9", "title": "Hibernate the cluster", "what": "kubectl cnpg hibernate on pg-main",
                  "why": "The pods are deleted, the volumes stay. The cluster's state is saved in an annotation. The writer will complain: nobody is home.",
                  "cmd": "kubectl cnpg hibernate on pg-main\n\nsleep 8\nkubectl get pods,pvc -l cnpg.io/cluster=pg-main\nkubectl get cluster pg-main -o jsonpath='{.metadata.annotations.cnpg\\.io/hibernation}'; echo",
                  "note": "In the panel the pods are gone and only the dashed volumes remain."},
-                {"id": "5.10", "title": "Wake it up",
+                {"id": "5.10", "title": "Wake it up", "what": "kubectl cnpg hibernate off pg-main",
                  "why": "Same data, same identity. The operator starts the primary from its volume and re-attaches the replicas.",
                  "cmd": "kubectl cnpg hibernate off pg-main\n\nsleep 8\nkubectl wait --for=condition=Ready cluster/pg-main --timeout=420s\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole\nkubectl logs deploy/app-writer --tail=3"},
             ],
@@ -125,7 +125,7 @@ kubectl logs deploy/app-writer --tail=3""",
             ],
             "docs": [("Rolling updates", f"{DOCS}/rolling_update/"), ("In-place major upgrade", f"{DOCS}/postgres_upgrades/")],
             "steps": [
-                {"id": "6.1", "title": "Minor update: @PG_FROM_TAG@ to @PG_MINOR_TAG@", "done": lambda s: bool(cl(s, "pg-main") and (cl(s, "pg-main")["image"].startswith((PG_MINOR_TAG, PG_TO_MAJOR)))),
+                {"id": "6.1", "title": "Minor update: @PG_FROM_TAG@ to @PG_MINOR_TAG@", "what": "edit the ClusterImageCatalog: the image of one major", "done": lambda s: bool(cl(s, "pg-main") and (cl(s, "pg-main")["image"].startswith((PG_MINOR_TAG, PG_TO_MAJOR)))),
                  "why": "Only the catalog changes: <code>major: @PG_FROM_MAJOR@</code> now means @PG_MINOR_TAG@. Every cluster that follows the catalog rolls. "
                         "In the <b>Live cluster</b> panel the image tags flip one pod at a time: replicas first, the primary last.",
                  "cmd": f"""kubectl apply -f - <<'EOF'
@@ -145,7 +145,7 @@ kubectl wait --for=jsonpath='{{.status.image}}'={PGIMG}:@PG_MINOR_TAG@ cluster/p
 sleep 5
 kubectl wait --for=condition=Ready cluster/pg-main --timeout=900s
 kubectl get pods -l cnpg.io/cluster=pg-main -o custom-columns='NAME:.metadata.name,ROLE:.metadata.labels.cnpg\\.io/instanceRole,IMAGE:.spec.containers[0].image'"""},
-                {"id": "6.2", "title": "Major upgrade: Postgres @PG_FROM_MAJOR@ to @PG_TO_MAJOR@", "danger": True, "done": major("pg-main", PG_TO_MAJOR),
+                {"id": "6.2", "title": "Major upgrade: Postgres @PG_FROM_MAJOR@ to @PG_TO_MAJOR@", "what": "patch imageCatalogRef.major: pg_upgrade in place", "danger": True, "done": major("pg-main", PG_TO_MAJOR),
                  "why": "One field. The operator takes the cluster offline, runs <code>pg_upgrade</code> in a job (look for the job pod), "
                         "and restarts it on Postgres @PG_TO_MAJOR@. The data is upgraded in place, then the replicas are cloned from the new primary.",
                  "cmd": """kubectl cnpg psql pg-main -- -d app -Atc "select 'before: ' || version()"
@@ -163,12 +163,12 @@ kubectl cnpg psql pg-main -- -d app -Atc "select 'after:  ' || version()"
 kubectl cnpg psql pg-main -- -d app -Atc "select count(*) || ' rows in events, all still there' from events"
 kubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole""",
                  "note": "This is an offline upgrade: expect a short outage. The app-writer reconnects by itself. The loop prints the cluster phase and the upgrade job every 10 s while it waits (up to 15 minutes), so a long step is not silent. Measured once on a laptop (2026-12-02, three instances, 100,000 rows): about 2 minutes, of which the upgrade job takes about 1 minute and the replica clones the rest."},
-                {"id": "6.3", "title": "Is the backup chain still healthy?",
+                {"id": "6.3", "title": "Is the backup chain still healthy?", "what": "kubectl cnpg status, the Continuous Backup section",
                  "why": "After <code>pg_upgrade</code> the cluster has a new system identifier, so it needs a clean place in the object store. "
                         "Check that WAL archiving is working, and take a backup of the new version.",
                  "cmd": """kubectl cnpg status pg-main | sed -n '/Continuous Backup/,/Streaming Replication/p'""",
                  "note": "See the next step if archiving reports a problem."},
-                {"id": "6.4", "title": "Operator upgrade",
+                {"id": "6.4", "title": "Operator upgrade", "what": "kubectl apply --server-side of the next operator release",
                  "why": "Every pod reports which operator version its instance manager runs. Applying a newer release upgrades the operator, then the "
                         "instance managers in place. Here we re-apply the same release: point the URL at a newer one to upgrade for real.",
                  "cmd": f"""kubectl get pods -l cnpg.io/cluster=pg-main -o custom-columns='NAME:.metadata.name,OPERATOR:.metadata.annotations.cnpg\\.io/operatorVersion,ROLE:.metadata.labels.cnpg\\.io/instanceRole'
@@ -195,11 +195,11 @@ kubectl rollout status deployment -n cnpg-system cnpg-controller-manager --timeo
             ],
             "docs": [("Klio", "https://github.com/cloudnative-pg/klio"), ("Barman Cloud plugin", "https://cloudnative-pg.io/plugin-barman-cloud/")],
             "steps": [
-                {"id": "7.1", "title": "Install the Klio operator", "done": lambda s: s["ops"]["klio"],
+                {"id": "7.1", "title": "Install the Klio operator", "what": "helm upgrade --install klio-operator", "done": lambda s: s["ops"]["klio"],
                  "why": "A Helm chart, in the same namespace as the CloudNativePG operator. It brings two CRDs: <code>Server</code> and <code>PluginConfiguration</code>.",
                  "cmd": f"helm upgrade --install klio-operator \\\n  oci://ghcr.io/cloudnative-pg/klio-operator-chart --version {KLIO} \\\n"
                         "  --namespace cnpg-system --set prometheus.enable=false --wait --timeout 5m\n\nkubectl get crd | grep klio.cnpg.io"},
-                {"id": "7.2", "title": "Certificates for mutual TLS", "done": lambda s: {"klio-server-tls", "pg-klio-klio-user"} <= s.get("_names", {}).get("certs_ready", set()),
+                {"id": "7.2", "title": "Certificates for mutual TLS", "what": "cert-manager Certificates for the Klio server and its client", "done": lambda s: {"klio-server-tls", "pg-klio-klio-user"} <= s.get("_names", {}).get("certs_ready", set()),
                  "why": "cert-manager issues a CA, the server certificate and one client certificate per cluster. The client certificate's "
                         "common name, <code>klio@pg-klio</code>, is the cluster's identity on the server.",
                  "cmd": """kubectl apply -f - <<'EOF'
@@ -244,14 +244,14 @@ spec:
 EOF
 
 kubectl wait --for=condition=Ready certificate --all -A --timeout=180s"""},
-                {"id": "7.3", "title": "Hand each side the certificate it needs", "done": has("secrets", "klio-server-tls"),
+                {"id": "7.3", "title": "Hand each side the certificate it needs", "what": "copy the CA and the certificates between namespaces", "done": has("secrets", "klio-server-tls"),
                  "why": "The server verifies clients against the CA, so the CA goes to the <code>klio</code> namespace. Clients verify the server, "
                         "so the server certificate goes to the application namespace. A plain copy of the Secrets.",
                  "cmd": """strip() { grep -vE '^\\s+(uid|resourceVersion|creationTimestamp|namespace):'; }
 
 kubectl get secret klio-server-ca  -n cert-manager -o yaml | strip | kubectl apply -n klio -f -
 kubectl get secret klio-server-tls -n klio         -o yaml | strip | kubectl apply -n demo -f -"""},
-                {"id": "7.4", "title": "Deploy the Klio server on its reserved node", "done": klio_server_ready("klio-server"),
+                {"id": "7.4", "title": "Deploy the Klio server on its reserved node", "what": "Server (klio.cnpg.io) pinned to the reserved node", "done": klio_server_ready("klio-server"),
                  "why": "Tier 1 on volumes, Tier 2 on S3, encrypted with an Age key. It tolerates the node's taint <i>and</i> requires the node label: "
                         "a toleration alone does not attract a pod. Result: Klio's compute and disks are physically apart from every Postgres pod. "
                         "Look at the gold node in the panel.",
@@ -304,7 +304,7 @@ EOF
 until kubectl -n klio get pod -l klio.cnpg.io/klio-server=klio-server -o name | grep -q .; do sleep 2; done
 kubectl -n klio wait --for=condition=Ready pod -l klio.cnpg.io/klio-server=klio-server --timeout=300s
 kubectl -n klio get pods -o wide"""},
-                {"id": "7.5", "title": "Two identical databases: one with Klio, one with Barman", "done": lambda s: healthy("pg-klio")(s) and healthy("pg-barman")(s),
+                {"id": "7.5", "title": "Two identical databases: one with Klio, one with Barman", "what": "two Clusters: PluginConfiguration klio and barman", "done": lambda s: healthy("pg-klio")(s) and healthy("pg-barman")(s),
                  "why": "To compare fairly we need the same cluster twice. <code>pg-klio</code> points its plugin at the Klio server through a "
                         "<code>PluginConfiguration</code>. <code>pg-barman</code> uses the Barman Cloud plugin and the ObjectStore from before. "
                         "The <code>pg_hba</code> line lets the Klio sidecar open a local replication connection.",
@@ -364,7 +364,7 @@ EOF
 
 kubectl wait --for=condition=Ready cluster/pg-klio cluster/pg-barman --timeout=420s
 kubectl get cluster"""},
-                {"id": "7.6", "title": "Load the same data into both", "done": lambda s: rows_at_least("pg-klio", 300000)(s) and rows_at_least("pg-barman", 300000)(s),
+                {"id": "7.6", "title": "Load the same data into both", "what": "INSERT the same rows into pg-klio and pg-barman", "done": lambda s: rows_at_least("pg-klio", 300000)(s) and rows_at_least("pg-barman", 300000)(s),
                  "why": "300 000 rows each. <code>VACUUM FREEZE</code> and a checkpoint give both a quiet, comparable starting point: "
                         "without it, hint-bit rewrites dirty every page and no deduplication scheme can look good.",
                  "cmd": """for c in pg-klio pg-barman; do
@@ -377,7 +377,7 @@ kubectl get cluster"""},
     -c "CHECKPOINT" \\
     -c "SELECT count(*) || ' rows, ' || pg_size_pretty(pg_database_size('app'))"
 done"""},
-                {"id": "7.7", "title": "How does each one move WAL?",
+                {"id": "7.7", "title": "How does each one move WAL?", "what": "pg_stat_replication of the primary, files in each store",
                  "why": "Klio holds a <i>replication slot</i> on the primary and streams WAL continuously: the server is a replica of sorts. "
                         "Barman ships a WAL file only once it is complete (16 MB, or after <code>archive_timeout</code>).",
                  "cmd": """echo "== pg-klio: Klio is a streaming client (application_name = klio)"
@@ -387,7 +387,7 @@ kubectl cnpg psql pg-klio -- -d app \\
 
 echo "== pg-barman: archive_command ships completed segments"
 kubectl cnpg psql pg-barman -- -d app -c "select archived_count, last_archived_wal, last_archived_time from pg_stat_archiver" """},
-                {"id": "7.8", "title": "The first base backup, side by side", "done": lambda s: backup_done("pg-klio", "klio")(s) and backup_done("pg-barman", "barman")(s),
+                {"id": "7.8", "title": "The first base backup, side by side", "what": "Backup resources with the klio and barman plugins", "done": lambda s: backup_done("pg-klio", "klio")(s) and backup_done("pg-barman", "barman")(s),
                  "why": "Two <code>Backup</code> objects, identical but for the plugin. The first backup of anything is the least interesting number: "
                         "everything has to be copied once.",
                  "cmd": """backup() {  # backup <cluster> <plugin> <name>
@@ -403,7 +403,7 @@ EOF
 t0=$(date +%s); backup pg-klio   klio.cnpg.io                   pg-klio-bk1;   echo "Klio:   $(( $(date +%s) - t0 ))s"
 t0=$(date +%s); backup pg-barman barman-cloud.cloudnative-pg.io pg-barman-bk1; echo "Barman: $(( $(date +%s) - t0 ))s"
 kubectl get backup"""},
-                {"id": "7.9", "title": "Growth: what does the next backup cost?",
+                {"id": "7.9", "title": "Growth: what does the next backup cost?", "what": "du of the Klio volume and the Barman bucket after a second backup",
                  "why": "Append about 5% of new rows to each, back up again, twice. The interesting number is the <i>growth per additional backup</i>: "
                         "Klio deduplicates, so it stores only what changed. Barman uploads a full compressed copy every time.",
                  "cmd": """klio_kb()   { kubectl -n klio exec $(kubectl -n klio get pod -l klio.cnpg.io/klio-server=klio-server -o name) -- du -sk /data/base | cut -f1; }
@@ -430,7 +430,7 @@ for n in 2 3; do
   echo "after backup $n:  Klio base $(klio_kb) KiB (+$(( $(klio_kb) - k0 )))   Barman base $(barman_kb) KiB (+$(( $(barman_kb) - b0 )))"
 done""",
                  "note": "Klio keeps its backups in Tier 1 and copies them to S3 later. The numbers differ because Klio stores uncompressed, deduplicated blocks."},
-                {"id": "7.10", "title": "Point-in-time recovery with Klio",
+                {"id": "7.10", "title": "Point-in-time recovery with Klio", "what": "Cluster with recoveryTarget from the Klio server",
                  "why": "Same story as the Barman recovery, with the plugin swapped. Note the time, delete everything, then ask Klio for a new cluster as of that moment. "
                         "The restore uses its own <code>PluginConfiguration</code> pointing at the origin's identity.",
                  "cmd": f"""T=$(kubectl cnpg psql pg-klio -- -d app -Atc "select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || '+00'")
@@ -467,7 +467,7 @@ EOF
 kubectl wait --for=condition=Ready cluster/pg-klio-pitr --timeout=600s
 echo "expected $N rows; Klio restored: $(kubectl cnpg psql pg-klio-pitr -- -d app -Atc 'select count(*) from events')"
 """},
-                {"id": "7.11", "title": "Clean up and put the data back",
+                {"id": "7.11", "title": "Clean up and put the data back", "what": "kubectl delete cluster pg-klio-pitr, re-seed if needed",
                  "why": "Look around in <code>pg-klio-pitr</code> first if you like (the SQL Console reaches it too). Then remove it, and re-insert the rows "
                         "the OOPS deleted from <code>pg-klio</code>: the next step needs them.",
                  "cmd": """N=$(kubectl cnpg psql pg-klio-pitr -- -d app -Atc "select count(*) from events" 2>/dev/null || echo 0)
@@ -477,7 +477,7 @@ kubectl delete cluster pg-klio-pitr
 echo "putting $N rows back into pg-klio for the next step"
 kubectl cnpg psql pg-klio -- -d app -qAt -c "INSERT INTO events(src, payload) SELECT 'reseed', md5(random()::text) FROM generate_series(1, $N)" >/dev/null
 kubectl cnpg psql pg-klio -- -d app -Atc "select count(*) from events" """},
-                {"id": "7.12", "title": "Disaster: who loses the last seconds?", "danger": True,
+                {"id": "7.12", "title": "Disaster: who loses the last seconds?", "what": "stop the primaries and count the rows each store can recover", "danger": True,
                  "why": "Let both WAL pipelines drain, write one last burst of 1 000 rows with no WAL switch afterwards, then destroy both clusters, pods and volumes, instantly. "
                         "Recover each from its own backup system. Klio streamed the burst as it was written. Barman is still waiting for the segment to fill up.",
                  "cmd": f"""drain() {{ seg=$(kubectl cnpg psql $1 -- -d app -Atc "select pg_walfile_name(pg_switch_wal())"); sleep 12; echo "$1: WAL up to $seg shipped"; }}
@@ -535,7 +535,7 @@ for c in klio barman; do
   echo "$c: recovered $got of $want rows, lost $(( want - got ))"
 done""",
                  "note": "Klio's recovery point is the last streamed WAL byte. Barman's is the last <i>completed</i> segment. That difference is the RPO."},
-                {"id": "7.13", "title": "Worse: lose the Klio server too", "danger": True,
+                {"id": "7.13", "title": "Worse: lose the Klio server too", "what": "delete the Klio server and its volume, then recover", "danger": True,
                  "why": "Tier 2 is an <i>asynchronous</i> copy of Tier 1 in S3. Wait until it has caught up, then delete the Klio server and its volumes. "
                         "Tier 1 is gone. Everything that is left is in the bucket, encrypted.",
                  "cmd": """for i in $(seq 1 30); do
@@ -551,7 +551,7 @@ kubectl -n klio delete server klio-server --wait=true
 kubectl -n klio delete pvc -l klio.cnpg.io/klio-server=klio-server --wait=true
 kubectl -n klio get pvc""",
                 },
-                {"id": "7.14", "title": "Recover from Tier 2 with a read-only DR server",
+                {"id": "7.14", "title": "Recover from Tier 2 with a read-only DR server", "what": "read-only Server (DR mode) on Tier 2, then a recovery cluster",
                  "why": "A new server in <code>read-only</code> mode that reads only Tier 2 (<code>enableRecovery</code>). Then a normal recovery cluster "
                         "that points at it. The data comes back from S3, decrypted with the Age key.",
                  "cmd": f"""kubectl apply -f - <<'EOF'
