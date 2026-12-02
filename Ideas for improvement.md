@@ -6,19 +6,29 @@ Written on the branch that was active when it was made (`Stephen_test`), as `CLA
 
 | # | Idea | Kind | Size | From comments | Needs a decision | Plan maturity |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| 1 | Make the page follow the cluster: visible age, ordered refreshes, a fresh snapshot after a run | Fix | S to M | #7 #10 #12 #13 #14 #19 #25 #27 | No | Low |
-| 2 | Quick fixes in the Live graph: Klio box state, arrow legend, progress during a long step | Fix | S | #28 #29 #25 | #29 | Low |
-| 3 | Setup that fails loudly: `age` optional, no inherited `KUBECONFIG`, `reset.sh` reports timeouts | Fix | S | #1 #3 #7 | No | Low |
-| 4 | A step shows proof, not a claim: PITR check, one meaning for "done" | Fix | S | #21 #26 | No | Low |
-| 5 | Versions in one place (`config.env`) | Refactor | M | #8 #23 | No | Low |
-| 6 | The step card: YAML and SQL in their own editor, colored commands, a second title | Feature | L | #4 #30 #31 #20 | Yes | Low |
-| 7 | The Live graph shows more: ObjectStore chip, Prometheus, links to the UIs, machine stats | Feature | M to L | #9 #15 #17 #18 | Yes | Low |
-| 8 | Availability tab shows failed writes and the real outage time | Feature | M | #22 | Yes | Low |
-| 9 | Reset button: top left, only when there is something to reset, a stronger confirm | Feature | S | #5 #6 | Yes | Low |
-| 10 | Bash console that does not block the screen | Feature | S to M | #2 | Yes | Low |
-| 11 | Start on PostgreSQL 17, upgrade to 18, and prove a new feature | Feature | L | #23 #24 | Yes | Low |
-| 12 | Fix the dangling `../cnpg` reference in the docs | Docs | S | Part 5 of `COMMENTS.md` | Yes (which folder) | Low |
-| 13 | Bring the modern demo's best graph ideas into the Live graph (writer states and numbers, disk badge, CPU, operator status words, events card) | Feature | M to L, in five phases | Part 5 of `COMMENTS.md`, #22 #18 #28 | Yes | Low |
+| 1 | Make the page follow the cluster: visible age, ordered refreshes, a fresh snapshot after a run | Fix | S to M | #7 #10 #12 #13 #14 #19 #25 #27 | No | Medium, built (`1862a60`) |
+| 2 | Quick fixes in the Live graph: Klio box state, arrow legend, progress during a long step | Fix | S | #28 #29 #25 | #29 | Medium, built (`9723244`, `ec11bdb`) |
+| 3 | Setup that fails loudly: `age` optional, no inherited `KUBECONFIG`, `reset.sh` reports timeouts | Fix | S | #1 #3 #7 | No | Medium, built (`5ce5064`) |
+| 4 | A step shows proof, not a claim: PITR check, one meaning for "done" | Fix | S | #21 #26 | No | Medium, built (`ec11bdb`) |
+| 5 | Versions in one place (`config.env`) | Refactor | M | #8 #23 | No | Medium, built (`07f65aa`) |
+| 6 | The step card: YAML and SQL in their own editor, colored commands, a second title | Feature | L | #4 #30 #31 #20 | Yes | Medium, stages 1 and 2 built (`0a72d54`), editor deferred |
+| 7 | The Live graph shows more: ObjectStore chip, Prometheus, links to the UIs, machine stats | Feature | M to L | #9 #15 #17 #18 | Yes | Medium, built in part (`9723244`, `5a87b2b`, `3a316f6`), Prometheus and Grafana deferred |
+| 8 | Availability tab shows failed writes and the real outage time | Feature | M | #22 | Yes | Medium, built (`92cb1cb`) |
+| 9 | Reset button: top left, only when there is something to reset, a stronger confirm | Feature | S | #5 #6 | Yes | Medium, built (`e37701a`) |
+| 10 | Bash console that does not block the screen | Feature | S to M | #2 | Yes | Medium, built (`e37701a`) |
+| 11 | Start on PostgreSQL 17, upgrade to 18, and prove a new feature | Feature | L | #23 #24 | Yes | Low, deferred |
+| 12 | Fix the dangling `../cnpg` reference in the docs | Docs | S | Part 5 of `COMMENTS.md` | Yes (which folder) | Medium, built (`92b41f2`) |
+| 13 | Bring the modern demo's best graph ideas into the Live graph (writer states and numbers, disk badge, CPU, operator status words, events card) | Feature | M to L, in five phases | Part 5 of `COMMENTS.md`, #22 #18 #28 | Yes | Medium, phases 1 to 4 built (`9723244`, `5a87b2b`, `92cb1cb`, `cc46955`), phase 5 in part |
+
+## Status after the `/get-lucky` run (2026-12-02, branch `stephen_get_lucky`)
+
+Built unattended, at maturity Low, on Stephen's explicit request. Nothing was merged to `main`. What was verified and what was not is in each commit message and in `plans/<Idea_name>/README.md`.
+
+- **Verified against a live cluster:** the state fields (`stores`, `writer`, `cpu`, `disk`, `conns`, `machine`, `events`, `leftovers`), steps 1.x, 2.1, 2.4, 2.5, 3.2, 4.3 to 4.5, 5.2, 5.3, 6.1, 6.2, the RustFS console forward, the cost of `/api/state` (about 1 ms, `?fresh=1` about 35 ms) and a CPU cross-check against the pod's cgroup.
+- **Looked at in a headless Chrome screenshot (2026-12-02):** the Cluster tab: Reset button in the top bar, platform chips (ObjectStore, Laptop, Docker VM), disk badge, cpu and backends in the instance boxes, the writer text, the events section, the colored command view, the `what` line and the legends. One overlap was found and fixed (`2d2d107`).
+- **Not exercised in a browser:** the Reset dialog, the console Minimize button, click-to-edit on a command, the console button on the RustFS chip, the amber and red header dot in real time (the headless run uses virtual time), steps 5.4, 6.4 and tab 7, and the four stale-page scenarios of idea 1. Whether the stale-page bug is fixed is **not known**: the root cause was never observed.
+- **Deferred:** idea 11 (PostgreSQL 17 to 18: compatibility of the operator, the Barman plugin and Klio with 18 is untested; part 1, the versions in `config.env`, is built as idea 5), the YAML and SQL editor of idea 6, Prometheus and Grafana of idea 7 (a new component needs Stephen's yes), phase 5 of idea 13 (a Metrics tab).
+- **Surprise worth reading:** on this laptop a switchover (step 5.3) left the writer without writes for 10.0 s (13 failed attempts) and a failover (step 5.2) for 6.9 s, one run each, cause not investigated (`plans/Availability_counts/README.md`).
 
 Dependencies: 5 before 11. 6 is one change to the card in `app/static/app.js`, do not split it across branches. 7 shares the Platform strip and `build_state()`, build its four parts in one pass. 9 includes the gate (enable Reset only when there is something to reset), which is what makes a top-left button safe. Rule 3 of `CLAUDE.md` (no new dependency without a written reason and Stephen's yes) applies to 6 and 7.
 

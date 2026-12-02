@@ -51,6 +51,10 @@ Idea 13 is spread over WP1, WP3, WP4, WP5, WP6 and WP10 because its five phases 
 
 ---
 
+## Build order used by the `/get-lucky` run (2026-12-02)
+
+WP0 (render check, before the run took over), WP1, WP2 (and the docs fix of idea 12), WP3, WP8, WP11 part 1, WP7, WP5, WP4, WP6, WP9 (stages 1 and 2), WP10 (the console link only). Not built: WP9 stage 3, WP10 Prometheus, WP11 part 2. The order differs from the suggested one below only where a package had no dependency: WP7 went before WP4 because it is a visible fix that needs no new data. Status of each idea and its commit: `Ideas for improvement.md`, "Status after the `/get-lucky` run".
+
 ## Order and dependencies
 
 ```
