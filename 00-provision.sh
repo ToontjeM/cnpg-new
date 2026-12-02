@@ -7,7 +7,7 @@
 # from the UI, because that is part of the story. Undo everything with ./99-deprovision.sh.
 . "$(dirname "$0")/lib.sh"
 for t in docker kind kubectl helm python3 openssl; do command -v $t >/dev/null || die "$t is required"; done
-command -v age-keygen >/dev/null && command -v age >/dev/null || die "age is required (brew install age)"
+HAVE_AGE=0; command -v age-keygen >/dev/null && command -v age >/dev/null && HAVE_AGE=1   # only the Klio tab needs age
 docker info >/dev/null 2>&1 || die "the Docker daemon is not running"
 
 step "kind cluster '$KIND_CLUSTER'"
@@ -44,13 +44,17 @@ for n in "$NS_DEMO" "$NS_KLIO"; do copy_secret "$NS_INFRA" rustfs-secret "$n"; c
 ok "buckets barman-bucket and klio-bucket exist; S3 credentials and CA copied to $NS_DEMO and $NS_KLIO"
 
 step "Klio encryption key (Age), kept in $KEYS_DIR. Back it up in real life"
-if [ ! -f "$KEYS_DIR/identity.txt" ]; then
-  age-keygen -o "$KEYS_DIR/identity.txt" 2>/dev/null
-  openssl rand -hex 32 | age -e -i "$KEYS_DIR/identity.txt" -o "$KEYS_DIR/encryption-key.age"
+if [ "$HAVE_AGE" = 1 ]; then
+  if [ ! -f "$KEYS_DIR/identity.txt" ]; then
+    age-keygen -o "$KEYS_DIR/identity.txt" 2>/dev/null
+    openssl rand -hex 32 | age -e -i "$KEYS_DIR/identity.txt" -o "$KEYS_DIR/encryption-key.age"
+  fi
+  kubectl -n "$NS_KLIO" create secret generic klio-encryption-key-age --from-file="$KEYS_DIR/encryption-key.age" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$NS_KLIO" create secret generic klio-age-identity --from-file="$KEYS_DIR/identity.txt" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  ok "secrets created in $NS_KLIO"
+else
+  warn "age is not installed: skipping the Klio key. Tabs 1 to 6 work; tab 7 (Klio) stays blocked until you run 'brew install age' and ./00-provision.sh again"
 fi
-kubectl -n "$NS_KLIO" create secret generic klio-encryption-key-age --from-file="$KEYS_DIR/encryption-key.age" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-kubectl -n "$NS_KLIO" create secret generic klio-age-identity --from-file="$KEYS_DIR/identity.txt" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-ok "secrets created in $NS_KLIO"
 
 step "Web UI"
 "$DEMO_DIR/app/start.sh"

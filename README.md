@@ -76,7 +76,7 @@ flowchart LR
 
 ## Prerequisites
 
-* Docker (about 8 GB free for images, 6 GB RAM for the kind nodes), `kind`, `kubectl`, `helm`, `python3`, `openssl`, `age` (`brew install age`)
+* Docker (about 8 GB free for images, 6 GB RAM for the kind nodes), `kind`, `kubectl`, `helm`, `python3`, `openssl`; optional: `age` (`brew install age`), only for the Klio tab (without it provisioning skips the Klio key, warns, and step 7.1 stays blocked until you install `age` and run `./00-provision.sh` again)
 * The `kubectl cnpg` plugin (step 1.2 shows how to install it)
 * Internet access: GitHub (operator and plugin manifests, the RustFS sample), `ghcr.io` (PostgreSQL, Klio and plugin images), Docker Hub (`amazon/aws-cli`)
 * Optional: `psql` on the host, to use the NodePort `localhost:15432` yourself (step 2.3 mentions it)

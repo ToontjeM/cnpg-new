@@ -35,7 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEMO = os.path.dirname(HERE)
 STATIC = os.path.join(HERE, "static")
 PORT = int(os.environ.get("UI_PORT", "8090"))
-KUBECONFIG = os.environ.get("KUBECONFIG") or os.path.join(DEMO, "state", "kubeconfig")
+KUBECONFIG = os.path.join(DEMO, "state", "kubeconfig")   # never an inherited KUBECONFIG: it may point at another project
 ENV = {**os.environ, "KUBECONFIG": KUBECONFIG, "NO_COLOR": "1", "TERM": "dumb",
        "PATH": ":".join([os.path.join(DEMO, "app", "bin"), "/opt/homebrew/bin", "/usr/local/bin",
                          os.path.expanduser("~/.local/bin"), os.environ.get("PATH", "")]),
@@ -238,6 +238,7 @@ def build_state():
     certs_j = g("/apis/cert-manager.io/v1/certificates")["items"]
     secrets_j = g(f"/api/v1/namespaces/{NS_DEMO}/secrets")["items"]
     svcs_j = g(f"/api/v1/namespaces/{NS_DEMO}/services")["items"]
+    ksecrets_j = g(f"/api/v1/namespaces/{NS_KLIO}/secrets")["items"]
 
     nodes = []
     for n in sorted(nodes_j, key=lambda n: n["metadata"]["name"]):
@@ -351,7 +352,7 @@ def build_state():
            "rustfs": dep_ok.get("default/rustfs", False)}
     names = {"clusters": {c["name"] for c in clusters}, "backups": {b["name"] for b in backups}, "sched": {x["metadata"]["name"] for x in sched_j},
              "poolers": {x["name"] for x in poolers}, "catalogs": {x["metadata"]["name"] for x in catalogs_j}, "stores": {x["metadata"]["name"] for x in stores_j},
-             "servers": {x["name"] for x in servers}, "deployments": {k.split("/")[1] for k, v in dep_ok.items() if v}, "secrets": {x["metadata"]["name"] for x in secrets_j},
+             "servers": {x["name"] for x in servers}, "deployments": {k.split("/")[1] for k, v in dep_ok.items() if v}, "secrets": {x["metadata"]["name"] for x in secrets_j}, "klio_secrets": {x["metadata"]["name"] for x in ksecrets_j},
              "certs_ready": {x["metadata"]["name"] for x in certs_j if any(c["type"] == "Ready" and c["status"] == "True" for c in x.get("status", {}).get("conditions", []))},
              "services": {x["metadata"]["name"] for x in svcs_j}}
     state = {"connected": True, "t": time.time(), "nodes": nodes, "pods": pods, "pvcs": pvcs, "clusters": clusters, "backups": backups,

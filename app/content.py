@@ -91,6 +91,8 @@ REQS = {
     "pitr":      (_cluster_exists("pg-pitr"), "there is no <code>pg-pitr</code> cluster to remove", "4.5"),
     "fenced":    (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["fenced"]), "no instance is fenced", "5.5"),
     "hibernated": (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["hibernated"]), "<code>pg-main</code> is not hibernated", "5.9"),
+    "klio_key":  (lambda s: {"klio-encryption-key-age", "klio-age-identity"} <= s.get("_names", {}).get("klio_secrets", set()),
+                  "the Klio encryption key does not exist (provisioning skips it when <code>age</code> is missing): run <code>brew install age</code>, then <code>./00-provision.sh</code> again", None),
     "klio_op":   (_ops("klio"), "the Klio operator is not installed", "7.1"),
     "klio_cert": (lambda s: {"klio-server-tls", "pg-klio-klio-user"} <= s.get("_names", {}).get("certs_ready", set()), "the Klio certificates are not issued", "7.2"),
     "klio_sec":  (has("secrets", "klio-server-tls"), "the Klio certificates were not copied into the <code>demo</code> namespace", "7.3"),
@@ -113,7 +115,7 @@ NEEDS = {
     "4.1": ["main", "bkp_main"], "4.2": ["restore"], "4.3": ["main"], "4.4": ["main"], "4.5": ["main", "bkp_main"], "4.6": ["pitr"],
     "5.1": ["app"], "5.2": ["main"], "5.3": ["main"], "5.4": ["main"], "5.5": ["main"], "5.6": ["fenced"], "5.7": ["main"], "5.8": ["fenced"], "5.9": ["main"], "5.10": ["hibernated"],
     "6.1": ["main", "catalog"], "6.2": ["main", "catalog"], "6.3": ["main"], "6.4": ["cnpg"],
-    "7.1": ["cnpg"], "7.2": ["klio_op", "certmgr"], "7.3": ["klio_cert"], "7.4": ["klio_sec"], "7.5": ["klio_srv", "barman", "store", "catalog"],
+    "7.1": ["cnpg", "klio_key"], "7.2": ["klio_op", "certmgr"], "7.3": ["klio_cert"], "7.4": ["klio_sec"], "7.5": ["klio_srv", "barman", "store", "catalog"],
     "7.6": ["klio_dbs"], "7.7": ["klio_dbs"], "7.8": ["klio_dbs"], "7.9": ["klio_bkp"], "7.10": ["klio_bkp"], "7.11": ["klio_pitr"], "7.12": ["klio_bkp", "klio_rows"],
     "7.13": ["klio_srv"], "7.14": ["klio_op", "klio_cert"],
 }
