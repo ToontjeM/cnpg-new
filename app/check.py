@@ -13,7 +13,24 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import content  # noqa: E402
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 REQUIRED = {"id", "title", "why", "cmd"}
+
+
+def version_copies():
+    """config.env owns the PostgreSQL image tags. Any other source file that types one of them has a copy that will go stale."""
+    tags = [content.PG_FROM_TAG, content.PG_MINOR_TAG, content.PG_TO_TAG]
+    skip = {os.path.join(ROOT, "config.env"), os.path.abspath(__file__)}
+    files = []
+    for d, ext in ((ROOT, (".sh",)), (os.path.join(ROOT, "app"), (".py", ".sh", ".js")), (os.path.join(ROOT, "app", "static"), (".js", ".html")), (os.path.join(ROOT, "manifests"), (".yaml", ".yml"))):
+        if os.path.isdir(d):
+            files += [os.path.join(d, f) for f in os.listdir(d) if f.endswith(ext)]
+    out = []
+    for f in sorted(set(files) - skip):
+        text = open(f, encoding="utf-8", errors="replace").read()
+        out += [f"{os.path.relpath(f, ROOT)} types the image tag {tag}: take it from config.env" for tag in tags if re.search(rf"(?<![\d.]){re.escape(tag)}(?![\d])", text)]
+    return out
 
 
 def problems():
@@ -34,6 +51,7 @@ def problems():
         out += [f"step {s['id']} mentions step {m}, which does not exist" for m in re.findall(r"[Ss]teps? (\d+\.\d+)", text) if m not in ids]
     out += [f"tab {t.get('id', '?')} lacks {sorted({'id', 'nav', 'icon', 'eyebrow', 'title', 'lede', 'concepts', 'docs', 'steps'} - t.keys())}"
             for t in tabs if {"id", "nav", "icon", "eyebrow", "title", "lede", "concepts", "docs", "steps"} - t.keys()]
+    out += version_copies()
     return out, len(steps), len(tabs)
 
 

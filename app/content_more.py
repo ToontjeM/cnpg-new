@@ -1,5 +1,5 @@
 """Tabs 5-7: availability, upgrades and Klio. See content.py for the conventions."""
-from content import cl, healthy, has, backup_done, major, PSQL_MAIN, PGIMG, KLIO, CNPG, DOCS
+from content import cl, healthy, has, backup_done, major, PSQL_MAIN, PGIMG, KLIO, CNPG, DOCS, PG_MINOR_TAG, PG_TO_MAJOR
 
 LABELS = "-L cnpg.io/instanceRole"
 RUNNING_PG = "kubectl get pods -l cnpg.io/cluster=pg-main " + LABELS
@@ -123,8 +123,8 @@ kubectl logs deploy/app-writer --tail=3""",
             ],
             "docs": [("Rolling updates", f"{DOCS}/rolling_update/"), ("In-place major upgrade", f"{DOCS}/postgres_upgrades/")],
             "steps": [
-                {"id": "6.1", "title": "Minor update: 16.4 to 16.8", "done": lambda s: bool(cl(s, "pg-main") and (cl(s, "pg-main")["image"].startswith("16.8") or cl(s, "pg-main")["image"].startswith("17"))),
-                 "why": "Only the catalog changes: <code>major: 16</code> now means 16.8. Every cluster that follows the catalog rolls. "
+                {"id": "6.1", "title": "Minor update: @PG_FROM_TAG@ to @PG_MINOR_TAG@", "done": lambda s: bool(cl(s, "pg-main") and (cl(s, "pg-main")["image"].startswith((PG_MINOR_TAG, PG_TO_MAJOR)))),
+                 "why": "Only the catalog changes: <code>major: @PG_FROM_MAJOR@</code> now means @PG_MINOR_TAG@. Every cluster that follows the catalog rolls. "
                         "In the <b>Live cluster</b> panel the image tags flip one pod at a time: replicas first, the primary last.",
                  "cmd": f"""kubectl apply -f - <<'EOF'
 apiVersion: postgresql.cnpg.io/v1
@@ -133,22 +133,22 @@ metadata:
   name: postgresql
 spec:
   images:
-  - major: 16
-    image: {PGIMG}:16.8          # was 16.4
-  - major: 17
-    image: {PGIMG}:17.5
+  - major: @PG_FROM_MAJOR@
+    image: {PGIMG}:@PG_MINOR_TAG@          # was @PG_FROM_TAG@
+  - major: @PG_TO_MAJOR@
+    image: {PGIMG}:@PG_TO_TAG@
 EOF
 
-kubectl wait --for=jsonpath='{{.status.image}}'={PGIMG}:16.8 cluster/pg-main --timeout=60s
+kubectl wait --for=jsonpath='{{.status.image}}'={PGIMG}:@PG_MINOR_TAG@ cluster/pg-main --timeout=60s
 sleep 5
 kubectl wait --for=condition=Ready cluster/pg-main --timeout=900s
 kubectl get pods -l cnpg.io/cluster=pg-main -o custom-columns='NAME:.metadata.name,ROLE:.metadata.labels.cnpg\\.io/instanceRole,IMAGE:.spec.containers[0].image'"""},
-                {"id": "6.2", "title": "Major upgrade: Postgres 16 to 17", "danger": True, "done": major("pg-main", 17),
+                {"id": "6.2", "title": "Major upgrade: Postgres @PG_FROM_MAJOR@ to @PG_TO_MAJOR@", "danger": True, "done": major("pg-main", PG_TO_MAJOR),
                  "why": "One field. The operator takes the cluster offline, runs <code>pg_upgrade</code> in a job (look for the job pod), "
-                        "and restarts it on Postgres 17. The data is upgraded in place, then the replicas are cloned from the new primary.",
+                        "and restarts it on Postgres @PG_TO_MAJOR@. The data is upgraded in place, then the replicas are cloned from the new primary.",
                  "cmd": """kubectl cnpg psql pg-main -- -d app -Atc "select 'before: ' || version()"
 
-kubectl patch cluster pg-main --type merge -p '{"spec":{"imageCatalogRef":{"major":17}}}'
+kubectl patch cluster pg-main --type merge -p '{"spec":{"imageCatalogRef":{"major":@PG_TO_MAJOR@}}}'
 
 sleep 10
 for i in $(seq 1 90); do
@@ -326,7 +326,7 @@ kind: Cluster
 metadata: { name: pg-klio }
 spec:
   instances: 1
-  imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: 17 }
+  imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: @PG_TO_MAJOR@ }
   postgresql:
     parameters: { checkpoint_timeout: 30s }       # short, so a base backup does not idle for minutes waiting for a checkpoint
     pg_hba:
@@ -346,7 +346,7 @@ kind: Cluster
 metadata: { name: pg-barman }
 spec:
   instances: 1
-  imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: 17 }
+  imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: @PG_TO_MAJOR@ }
   postgresql:
     parameters: { checkpoint_timeout: 30s }       # short, so a base backup does not idle for minutes waiting for a checkpoint
   plugins:
@@ -446,7 +446,7 @@ kind: Cluster
 metadata: {{ name: pg-klio-pitr }}
 spec:
   instances: 1
-  imageCatalogRef: {{ apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: 17 }}
+  imageCatalogRef: {{ apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: @PG_TO_MAJOR@ }}
   storage: {{ size: 2Gi }}
   affinity:
     nodeSelector: {{ workload: postgres }}
@@ -504,7 +504,7 @@ kind: Cluster
 metadata: {{ name: pg-klio-restored }}
 spec:
   instances: 1
-  imageCatalogRef: {{ apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: 17 }}
+  imageCatalogRef: {{ apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: @PG_TO_MAJOR@ }}
   storage: {{ size: 2Gi }}
   affinity: {{ nodeSelector: {{ workload: postgres }} }}
   bootstrap: {{ recovery: {{ source: origin, database: app, owner: app }} }}
@@ -517,7 +517,7 @@ kind: Cluster
 metadata: {{ name: pg-barman-restored }}
 spec:
   instances: 1
-  imageCatalogRef: {{ apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: 17 }}
+  imageCatalogRef: {{ apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: @PG_TO_MAJOR@ }}
   storage: {{ size: 2Gi }}
   affinity: {{ nodeSelector: {{ workload: postgres }} }}
   bootstrap: {{ recovery: {{ source: origin, database: app, owner: app }} }}
@@ -622,7 +622,7 @@ kind: Cluster
 metadata: {{ name: pg-klio-tier2 }}
 spec:
   instances: 1
-  imageCatalogRef: {{ apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: 17 }}
+  imageCatalogRef: {{ apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: @PG_TO_MAJOR@ }}
   storage: {{ size: 2Gi }}
   affinity: {{ nodeSelector: {{ workload: postgres }} }}
   bootstrap: {{ recovery: {{ source: origin, database: app, owner: app }} }}

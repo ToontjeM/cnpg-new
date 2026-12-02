@@ -26,7 +26,22 @@ CFG = _config()
 CNPG = CFG.get("CNPG_VERSION", "1.30.1")
 BARMAN = CFG.get("BARMAN_PLUGIN_VERSION", "v0.15.1")
 KLIO = CFG.get("KLIO_VERSION", "0.0.20")
-PGIMG = "ghcr.io/cloudnative-pg/postgresql"
+def _pg(name):
+    """A PostgreSQL version from config.env. No default here: config.env is the one place that owns them (check.py enforces it)."""
+    if name not in CFG:
+        raise SystemExit(f"config.env has no {name}=\"${{{name}:-...}}\" line (the PostgreSQL versions live there)")
+    return CFG[name]
+
+
+PGIMG = CFG.get("PG_REPO", "ghcr.io/cloudnative-pg/postgresql")
+PG_FROM_MAJOR = _pg("PG_FROM_MAJOR")
+PG_FROM_TAG = _pg("PG_FROM_TAG")        # the demo starts here
+PG_MINOR_TAG = _pg("PG_MINOR_TAG")      # step 6.1: minor update of the starting major
+PG_TO_MAJOR = _pg("PG_TO_MAJOR")          # step 6.2: major upgrade target (the Klio tab follows it)
+PG_TO_TAG = _pg("PG_TO_TAG")
+# Step text writes versions as @PG_..@ tokens; all_tabs() fills them from config.env, the one place that owns them.
+TOKENS = {"@PG_REPO@": PGIMG, "@PG_FROM_MAJOR@": PG_FROM_MAJOR, "@PG_FROM_TAG@": PG_FROM_TAG, "@PG_MINOR_TAG@": PG_MINOR_TAG,
+          "@PG_TO_MAJOR@": PG_TO_MAJOR, "@PG_TO_TAG@": PG_TO_TAG}
 DOCS = "https://cloudnative-pg.io/documentation/current"
 
 
@@ -224,11 +239,11 @@ def tabs():
                  "cmd": f"kubectl apply -f \\\n  https://github.com/cloudnative-pg/plugin-barman-cloud/releases/download/{BARMAN}/manifest.yaml\n\n"
                         "kubectl rollout status deployment -n cnpg-system barman-cloud --timeout=300s"},
                 {"id": "1.6", "title": "Which Postgres images may run?", "done": has("catalogs", "postgresql"),
-                 "why": "A <code>ClusterImageCatalog</code> maps a major version to an exact image. Clusters will say <code>major: 16</code>, never an image tag. "
+                 "why": "A <code>ClusterImageCatalog</code> maps a major version to an exact image. Clusters will say <code>major: @PG_FROM_MAJOR@</code>, never an image tag. "
                         "The images are already loaded into the nodes, so nothing waits for a download.",
                  "cmd": f"kubectl apply -f - <<'EOF'\napiVersion: postgresql.cnpg.io/v1\nkind: ClusterImageCatalog\nmetadata:\n  name: postgresql\nspec:\n  images:\n"
-                        f"  - major: 16\n    image: {PGIMG}:16.4\n  - major: 17\n    image: {PGIMG}:17.5\nEOF\n\nkubectl get clusterimagecatalog postgresql -o jsonpath='{{range .spec.images[*]}}{{.major}} -> {{.image}}{{\"\\n\"}}{{end}}'",
-                 "note": "Note that 16 is on <b>16.4</b>. In the Upgrades tab you move it to 16.8 with one change."},
+                        f"  - major: @PG_FROM_MAJOR@\n    image: {PGIMG}:@PG_FROM_TAG@\n  - major: @PG_TO_MAJOR@\n    image: {PGIMG}:@PG_TO_TAG@\nEOF\n\nkubectl get clusterimagecatalog postgresql -o jsonpath='{{range .spec.images[*]}}{{.major}} -> {{.image}}{{\"\\n\"}}{{end}}'",
+                 "note": "Note that @PG_FROM_MAJOR@ is on <b>@PG_FROM_TAG@</b>. In the Upgrades tab you move it to @PG_MINOR_TAG@ with one change."},
                 {"id": "1.7", "title": "Where do backups and WAL go?", "done": has("stores", "barman-store"),
                  "why": "An <code>ObjectStore</code> tells the Barman Cloud plugin which bucket to use. The credentials and the CA of the S3 service are "
                         "ordinary Secrets that are already in the <code>demo</code> namespace.",
@@ -255,7 +270,7 @@ def tabs():
             "docs": [("Quickstart", f"{DOCS}/quickstart/"), ("Replication", f"{DOCS}/replication/"), ("Connection pooling", f"{DOCS}/connection_pooling/")],
             "steps": [
                 {"id": "2.1", "title": "Deploy the cluster", "done": healthy("pg-main", 3),
-                 "why": "This is the whole database: three instances, Postgres 16 chosen by major version, replication slots for HA, quorum-based synchronous replication (one replica must confirm each commit), "
+                 "why": "This is the whole database: three instances, Postgres @PG_FROM_MAJOR@ chosen by major version, replication slots for HA, quorum-based synchronous replication (one replica must confirm each commit), "
                         "WAL archiving through the plugin, and a NodePort service so you can reach it from your laptop. "
                         "Watch the <b>Live cluster</b> panel: first a primary, then the replicas join one by one.",
                  "cmd": """kubectl apply -f - <<'EOF'
@@ -264,7 +279,7 @@ kind: Cluster
 metadata: { name: pg-main }
 spec:
   instances: 3
-  imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: 16 }
+  imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: @PG_FROM_MAJOR@ }
   imagePullPolicy: IfNotPresent
   enableSuperuserAccess: true
   replicationSlots: { highAvailability: { enabled: true } }
@@ -342,7 +357,7 @@ spec:
     spec:
       containers:
       - name: writer
-        image: ghcr.io/cloudnative-pg/postgresql:16.4
+        image: @PG_REPO@:@PG_FROM_TAG@
         env:
         - { name: PGPASSWORD, valueFrom: { secretKeyRef: { name: pg-main-app, key: password } } }
         - { name: PGCONNECT_TIMEOUT, value: "3" }
@@ -513,7 +528,7 @@ kind: Cluster
 metadata: { name: pg-restore }
 spec:
   instances: 1
-  imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: 16 }
+  imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: @PG_FROM_MAJOR@ }
   storage: { size: 1Gi }
   affinity:
     nodeSelector: { workload: postgres }
@@ -575,7 +590,7 @@ kind: Cluster
 metadata: { name: pg-pitr }
 spec:
   instances: 1
-  imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: 16 }
+  imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: @PG_FROM_MAJOR@ }
   storage: { size: 1Gi }
   affinity:
     nodeSelector: { workload: postgres }
@@ -615,8 +630,23 @@ def tabs_more():
     return more()
 
 
+def fill(x):
+    """Replace the @PG_..@ tokens in every string of a tab, step or note (callables such as `done` are left alone)."""
+    if isinstance(x, str):
+        for k, v in TOKENS.items():
+            x = x.replace(k, v)
+        return x
+    if isinstance(x, list):
+        return [fill(i) for i in x]
+    if isinstance(x, tuple):
+        return tuple(fill(i) for i in x)
+    if isinstance(x, dict):
+        return {k: fill(v) for k, v in x.items()}
+    return x
+
+
 def all_tabs():
-    return tabs() + tabs_more()
+    return fill(tabs() + tabs_more())
 
 
 def render():
