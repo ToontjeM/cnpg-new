@@ -27,7 +27,7 @@ const document = {
 const SRC = ["util.js", "live.js"].map((f) => fs.readFileSync(path.join(STATIC, f), "utf8")).join("\n") + "\n;globalThis.__Live = Live;";
 /* a fresh vm per render: Live keeps its pod boxes in module state, so scenarios must not share it */
 function freshLive() {
-  const ctx = vm.createContext({ document, console, Date, requestAnimationFrame: (f) => f(), setTimeout: () => 0, clearTimeout() {} });
+  const ctx = vm.createContext({ document, console, Date, requestAnimationFrame: (f) => f(), setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0 });
   vm.runInContext(SRC, ctx, { filename: "live.js" });
   return ctx.__Live;
 }
@@ -76,6 +76,31 @@ scenario("hibernated cluster: HIBERNATED ghost boxes from the PVCs", () => {
   const pvcs = [1, 2, 3].map((i) => ({ ns: "demo", name: `pg-main-${i}`, cluster: "pg-main", size: "1Gi", bound: true, node: "" }));
   const r = render(base({ clusters: [cluster({ hibernated: true, ready: 0 })], pods: [], pvcs }));
   must(r.pods.length === 3 && r.pods.every((h) => h.includes("HIBERNATED")), "expected 3 HIBERNATED ghost boxes");
+});
+scenario("4 ready plus a completed join job: the finished job box is gone", () => {
+  const pods = [...three(), pg("pg-main-4", "replica"), job("pg-main-4-join-abcde", "Succeeded")];
+  const r = render(base({ clusters: [cluster({ instances: 4, ready: 4 })], pods }));
+  must(r.pods.length === 4, `expected 4 boxes, got ${r.pods.length}`);
+});
+scenario("a finished join job stays while the new instance is not ready yet", () => {
+  const pods = [...three(), pg("pg-main-4", "replica", { ready: false, phase: "Pending", status: "Pending" }), job("pg-main-4-join-abcde", "Succeeded")];
+  const r = render(base({ clusters: [cluster({ instances: 4, ready: 3 })], pods }));
+  must(r.pods.length === 5, `expected 5 boxes, got ${r.pods.length}`);
+});
+scenario("header dot: fresh is green, 5 s old is amber, 20 s old is red, and the tooltip names the age", () => {
+  const dot = (age) => { const r = render(base({ t: Date.now() / 1000 - age, clusters: [cluster()], pods: three() })); return { stale: r.head._cls.has("stale"), old: r.head._cls.has("old"), title: r.head.attrs.title || r.head.title }; };
+  must(!dot(0.5).stale && !dot(0.5).old, "fresh snapshot must be green");
+  must(dot(5).stale && !dot(5).old, "5 s old must be amber");
+  must(dot(20).old && !dot(20).stale, "20 s old must be red");
+  must(/20 s old/.test(dot(20).title), "tooltip must name the age");
+});
+scenario("ordered(): an answer older than one already applied is dropped", () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(STATIC, "util.js"), "utf8").replace(/^const \$ =.*$/m, "") + "\n;globalThis.__ordered = ordered;", Object.assign(ctx, { document: {}, fetch() {}, AbortSignal: {} }));
+  const t = ctx.__ordered(), a = t.next(), b = t.next();
+  must(t.accept(b) === true, "newest must be accepted");
+  must(t.accept(a) === false, "older answer after a newer one must be dropped");
+  const c = t.next(); must(t.accept(c) === true, "a later request is accepted again");
 });
 scenario("recorded fixtures draw without throwing", () => {
   if (!fs.existsSync(FIX)) return;

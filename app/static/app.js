@@ -1,5 +1,6 @@
 /* CloudNativePG Studio: front end. Plain JS, no build step. */
-const S = { content: null, state: null, tab: "intro", ran: {}, jobs: {} };
+const S = { content: null, state: null, tab: "intro", ran: {}, jobs: {}, running: 0 };
+const tickets = ordered();
 
 /* ─────────────── boot ─────────────── */
 async function boot() {
@@ -13,7 +14,10 @@ async function boot() {
   const want = location.hash.slice(1);
   show(S.content.tabs.some((t) => t.id === want) ? want : "intro");
   await refresh();
-  setInterval(refresh, 1200);
+  const poll = async () => { await refresh(); setTimeout(poll, S.running ? 600 : 1200); };   // faster while a step runs, never two polls at once
+  setTimeout(poll, 1200);
+  const again = () => { if (!document.hidden) refresh({ fresh: true }); };                     // a tab that was hidden or unfocused catches up at once
+  document.addEventListener("visibilitychange", again); window.addEventListener("focus", again);
   if (new URLSearchParams(location.search).has("bash")) openBashConsole();
   if (new URLSearchParams(location.search).has("sql")) openSqlConsole();   // deep link, also handy for screenshots
   const fit = () => document.documentElement.style.setProperty("--top-h", $(".top").offsetHeight + "px");
@@ -27,8 +31,12 @@ function setLive(on) {
   if (on && S.state) Live.update(S.state);
 }
 
-async function refresh() {
-  try { S.state = await api("/api/state"); } catch { S.state = { connected: false, nodes: [], pods: [], clusters: [], backups: [], done: {} }; }
+async function refresh({ fresh = false } = {}) {
+  const ticket = tickets.next();
+  let st;
+  try { st = await api(fresh ? "/api/state?fresh=1" : "/api/state"); } catch { st = { connected: false, t: Date.now() / 1000, nodes: [], pods: [], clusters: [], backups: [], done: {} }; }
+  if (!tickets.accept(ticket)) return;                    // a newer answer was already applied
+  S.state = st;
   renderPills(); markTabs(); markSteps(); fillChecks();
   if (!$("#layout").classList.contains("nolive")) Live.update(S.state);
 }
@@ -357,8 +365,9 @@ function stepCard(s) {
   };
 
   run.addEventListener("click", async () => {
-    if (run.disabled || run.classList.contains("blocked")) return;
-    run.disabled = true; stop.style.display = ""; card.classList.add("running");
+    if (run.disabled) return;
+    if (run.classList.contains("blocked")) return toast(run.title || "This step cannot run yet.");
+    run.disabled = true; stop.style.display = ""; card.classList.add("running"); S.running++;
     result.innerHTML = "";
     const bar = h("div", { class: "outbar" }, h("span", { class: "run" }, "running"), h("span", { class: "grow" }), h("span", { class: "t" }, "0s"));
     const out = h("pre", { class: "out" }, "");
@@ -384,8 +393,8 @@ function stepCard(s) {
     bar.innerHTML = ""; const okk = r.rc === 0;
     bar.append(h("span", { class: okk ? "ok" : "bad" }, okk ? "✔ finished" : `✘ exit ${r.rc}`), h("span", { class: "grow" }), h("span", {}, `${r.secs}s`));
     if (okk) S.ran[s.id] = true;
-    run.disabled = false; stop.style.display = "none"; card.classList.remove("running");
-    markSteps(); refresh();
+    run.disabled = false; stop.style.display = "none"; card.classList.remove("running"); S.running--;
+    markSteps(); refresh({ fresh: true });                // gate and draw from a snapshot taken after the step, not from the one held before it
   });
   stop.addEventListener("click", () => { if (jobId) api("/api/cancel", { id: jobId }); });
 

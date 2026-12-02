@@ -13,6 +13,7 @@ const Live = (() => {
   function mount(el) {
     root = el;
     head = h("div", { class: "lhead" }, h("span", { class: "dot" }), h("span", {}, "Live cluster graph"), h("span", { class: "grow" }),
+      h("button", { type: "button", id: "live-refresh", title: "ask the server for a fresh snapshot now", onclick: () => refresh({ fresh: true }) }, "Refresh"),
       h("button", { type: "button", id: "live-full", onclick: toggleFull }, "Expand"));
     ctrlPods = h("div", { style: "display:contents" });
     ctrl = h("div", { class: "ctrl" }, h("span", { class: "nl" }, "Platform"), ctrlPods);
@@ -28,6 +29,18 @@ const Live = (() => {
       `<span><i style="border-color:${CORAL}"></i>base backup</span><span><i style="border-color:${TEAL}"></i>Klio stream / tier 2</span>` +
       `<span><i style="border-color:${GREEN}"></i>application writes</span>` });
     root.append(head, h("div", { class: "lbody" }, ctrl, svg, h("div", { class: "lsec" }, "Backups"), bks, legend));
+    setInterval(paintAge, 1000);
+  }
+
+  /* The header dot says how old the data on screen is, so a page that stopped following the cluster looks different from one that is current:
+     green up to 3 s, amber (stale) up to 10 s, red (old) after that. The tooltip gives the age. */
+  const STALE_SECS = 3, OLD_SECS = 10;
+  function paintAge() {
+    if (!head || !state || !state.t) return;
+    const age = Math.max(0, Date.now() / 1000 - state.t);
+    head.classList.toggle("stale", age > STALE_SECS && age <= OLD_SECS);
+    head.classList.toggle("old", age > OLD_SECS);
+    head.title = `snapshot ${Math.round(age)} s old`;
   }
 
   function toggleFull() {
@@ -79,8 +92,9 @@ const Live = (() => {
       <g transform="translate(12,${ht - 18})"><rect width="11" height="8" rx="2" fill="none" stroke="${sub}" stroke-width="1.1"/><text x="16" y="7.5" font-size="9.5" fill="${sub}">${p.kind === "job" ? "helper job" : "PVC data + WAL"}</text></g>`;
   }
 
-  function showJob(p, st) {
+  function showJob(p, st, c) {
     if (["Pending", "Running"].includes(p.phase)) return true;
+    if (c.ready >= c.instances) return false;          // the instance it made is up: the finished job has nothing more to say
     const mine = st.pods.filter((q) => q.kind === "job" && q.cluster === p.cluster && q.job === p.job);
     const newest = mine.reduce((a, b) => (a.created > b.created ? a : b));
     return newest === p && Date.now() - new Date(p.created) < 120000;
@@ -89,7 +103,7 @@ const Live = (() => {
   /* ── one cluster band ── */
   function drawCluster(c, ci, st, S, A, wanted) {
     const y0 = ci * BAND + 8;
-    const members = st.pods.filter((p) => p.cluster === c.name && p.ns === c.ns && (p.kind === "pg" || p.kind === "job") && (p.kind !== "job" || showJob(p, st)));
+    const members = st.pods.filter((p) => p.cluster === c.name && p.ns === c.ns && (p.kind === "pg" || p.kind === "job") && (p.kind !== "job" || showJob(p, st, c)));
     members.sort((a, b) => (a.kind === "job") - (b.kind === "job") || a.name.localeCompare(b.name));
     const items = c.hibernated && !members.length ? st.pvcs.filter((v) => v.cluster === c.name).map((v) => ({ ghost: v })) : members.slice(0, 6);
     const n = Math.max(items.length, 1), cx0 = 10, cw = 540, gap = 12, ph = 120, py = y0 + 96;
@@ -219,6 +233,7 @@ const Live = (() => {
     if (!root) return;
     state = st;
     head.classList.toggle("off", !st.connected);
+    paintAge();
     if (!st.connected) { gStatic.innerHTML = `<text x="${W / 2}" y="60" text-anchor="middle" font-size="14" fill="${SLATE}">The kind cluster is not reachable. Run ./00-provision.sh, then reload.</text>`; gArrows.innerHTML = ""; prev.sig = {}; return; }
 
     // platform strip

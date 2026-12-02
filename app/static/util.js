@@ -12,10 +12,14 @@ function h(tag, attrs = {}, ...kids) {
   for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
   return e;
 }
-const api = async (path, body) => {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json", "X-Demo": "1" }, body: JSON.stringify(body) } : {});
+/* A request that never answers must not freeze the page: GETs give up after `ms` (default 8 s). POSTs are not cut short (a console may long-poll). */
+const api = async (path, body, ms = 8000) => {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json", "X-Demo": "1" }, body: JSON.stringify(body) } : { signal: AbortSignal.timeout(ms) });
   return r.json();
 };
+/* Answers can arrive out of order. `ordered()` hands out a ticket per request and says whether an answer is still the newest one seen so far:
+   const t = tickets.next(); ... if (!tickets.accept(t)) return;   (an answer older than one already applied is dropped) */
+const ordered = () => { let issued = 0, applied = 0; return { next: () => ++issued, accept: (t) => (t < applied ? false : ((applied = t), true)) }; };
 function toast(msg) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 3200);

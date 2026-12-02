@@ -43,6 +43,11 @@ ENV = {**os.environ, "KUBECONFIG": KUBECONFIG, "NO_COLOR": "1", "TERM": "dumb",
 NS_DEMO, NS_KLIO = "demo", "klio"
 
 
+def log(msg):
+    """One line in state/ui.log (the server's stdout). Callers log only on a change, never once per poll."""
+    print(time.strftime("%H:%M:%S"), msg, flush=True)
+
+
 # ═══════════════════════════ talking to Kubernetes ═══════════════════════════
 class Proxy:
     """`kubectl proxy` on a random port: fast JSON reads without spawning kubectl for every poll."""
@@ -70,13 +75,17 @@ class Proxy:
         base = self.ensure()
         if not base:
             raise ConnectionError("no kube proxy")
-        try:
-            with urllib.request.urlopen(base + path, timeout=timeout) as r:
-                return json.loads(r.read())
-        except urllib.error.HTTPError as e:
-            if e.code in (403, 404):
-                return {"items": []}        # CRD not installed yet (or no access): nothing to list
-            raise
+        for attempt in (1, 2):
+            try:
+                with urllib.request.urlopen(base + path, timeout=timeout) as r:
+                    return json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                if e.code in (403, 404):
+                    return {"items": []}    # CRD not installed yet (or no access): nothing to list
+                if e.code >= 500 and attempt == 1:
+                    time.sleep(0.3)         # the API server answers 5xx for a moment while CRDs are re-created: try once more
+                    continue
+                raise
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
@@ -354,11 +363,36 @@ def build_state():
     return state
 
 
+SLOW_STATE_SECS = 2.0
+
+
+def publish(st):
+    """Replace the snapshot without a moment where it is empty (readers hold no lock): add the new keys, then drop the old ones."""
+    STATE.update(st)
+    for k in [k for k in STATE if k not in st]:
+        STATE.pop(k, None)
+
+
+def refresh_state():
+    """Rebuild the snapshot now and publish it. Used by the poller, and by /api/state?fresh=1 (the page asks for it when a step ends)."""
+    t0 = time.time()
+    st = build_state()
+    took = time.time() - t0
+    if took > SLOW_STATE_SECS:
+        log(f"build_state took {took:.1f}s (over {SLOW_STATE_SECS:.0f}s: the page will show old data)")
+    publish(st)
+    return st
+
+
 def poller():
     last_probe = last_store = 0
+    last_error = None
     while True:
         try:
-            st = build_state()
+            st = refresh_state()
+            if last_error:
+                log("state polling recovered")
+                last_error = None
             now = time.time()
             if now - last_probe > 2.5:
                 last_probe = now
@@ -370,11 +404,12 @@ def poller():
             if now - last_store > 6:
                 last_store = now
                 pool.submit(probe_storage, st)
-            STATE.clear()
-            STATE.update(st)
         except Exception as e:  # noqa: BLE001
-            STATE.clear()
-            STATE.update({"connected": False, "t": time.time(), "error": str(e)[:200], "nodes": [], "pods": [], "clusters": [], "backups": [], "done": {}})
+            msg = f"{type(e).__name__}: {str(e)[:160]}"
+            if msg != last_error:
+                log("state polling failed: " + msg)
+                last_error = msg
+            publish({"connected": False, "t": time.time(), "error": str(e)[:200], "nodes": [], "pods": [], "clusters": [], "backups": [], "done": {}})
             PROXY.stop()
         wake.wait(1.5)
         wake.clear()
@@ -582,6 +617,11 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/content":
             return self._send(200, content.render())
         if u.path == "/api/state":
+            if q.get("fresh"):                  # rebuild on the spot instead of waiting for the poller; fall back to the last snapshot
+                try:
+                    refresh_state()
+                except Exception as e:  # noqa: BLE001
+                    log(f"fresh state failed: {type(e).__name__}: {str(e)[:160]}")
             return self._send(200, public_state())
         if u.path == "/api/console":
             return self._send(200, console_targets())
