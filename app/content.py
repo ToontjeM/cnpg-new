@@ -597,9 +597,11 @@ kubectl wait --for=condition=Ready cluster/pg-pitr --timeout=420s
 
 echo "--- pg-pitr (recovered to just before the mistake):"
 kubectl cnpg psql pg-pitr -- -d app -c "select * from orders"
+echo "--- proof: both orders, none newer than the target time:"
+kubectl cnpg psql pg-pitr -- -d app -Atc "select 'recovered_ok = ' || (count(*) = 2 and max(ts) <= '$TARGET')::text from orders"
 echo "--- pg-main (the original, after the mistake):"
 kubectl cnpg psql pg-main -- -d app -c "select count(*) as orders from orders" """,
-                 "note": "Both orders are back, to the second. From here you would copy the rows back, or promote the recovered cluster."},
+                 "note": "<code>recovered_ok = true</code> says it in one line: exactly the two orders, and none written after the target time. The original <code>pg-main</code> has none left. From here you would copy the rows back, or promote the recovered cluster."},
                 {"id": "4.6", "title": "Clean up the recovered cluster",
                  "why": "Back to one cluster, and ready for the next tabs.",
                  "cmd": "kubectl delete cluster pg-pitr\n\nkubectl get cluster"},

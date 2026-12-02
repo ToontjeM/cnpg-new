@@ -341,6 +341,7 @@ function tabPage(t) {
   page.append(h("div", { class: "wrap" },
     h("div", { class: "masthead" }, h("div", { class: "bar" }),
       h("div", {}, h("div", { class: "eyebrow" }, t.eyebrow), h("h1", {}, t.title), h("p", { class: "lede", html: t.lede }))),
+    h("p", { class: "dotlegend" }, h("i", { class: "d done" }), " done: the cluster confirms it, and it survives a reload.   ", h("i", { class: "d ran" }), " ran: you ran it in this page; nothing in the cluster proves it, and it is forgotten on reload."),
     h("div", { class: "concepts" }, t.concepts.map((c) => h("div", { class: "concept" }, h("h4", {}, c.h), h("p", { html: c.p })))),
     t.steps.map((s) => stepCard(s)),
     h("div", { class: "docs" }, "Docs: ", t.docs.map(([n, u]) => h("a", { href: u, target: "_blank", rel: "noopener" }, n))),
