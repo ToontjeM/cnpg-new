@@ -56,3 +56,26 @@ def advance_cpu(prev, cur):
         return prev, prev.get("m")
     m = round((cur["nano"] - prev["nano"]) / (cur["ts"] - prev["ts"]) / 1e6)
     return {**cur, "m": m}, m
+
+
+def event_rows(events, zero, limit=40):
+    """The newest `limit` Kubernetes events, newest first, as plain rows for the page. `elapsed` is whole seconds from `zero` (epoch seconds; negative
+    before it; None when there is no zero or the event has no readable time). Text is passed through unchanged: the page must escape it."""
+    rows = []
+    for e in events or []:
+        stamp = e.get("lastTimestamp") or e.get("eventTime") or e.get("firstTimestamp") or (e.get("metadata") or {}).get("creationTimestamp")
+        t = _epoch(stamp) if stamp else None
+        obj = e.get("involvedObject") or {}
+        rows.append({"t": t, "elapsed": int(t - zero) if (t is not None and zero is not None) else None, "type": e.get("type", ""), "reason": e.get("reason", ""),
+                     "kind": obj.get("kind", ""), "name": obj.get("name", ""), "message": str(e.get("message", ""))[:300], "count": e.get("count") or 1})
+    rows.sort(key=lambda r: r["t"] if r["t"] is not None else 0, reverse=True)
+    return rows[:limit]
+
+
+def started_at(deployments, namespace, name):
+    """When a Deployment was created, as epoch seconds, or None. The demo's clock starts when the operator is installed: no progress is stored."""
+    for d in deployments or []:
+        md = d.get("metadata", {})
+        if md.get("namespace") == namespace and md.get("name") == name:
+            return _epoch(md.get("creationTimestamp"))
+    return None

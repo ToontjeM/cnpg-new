@@ -173,6 +173,17 @@ scenario("machine chips: the laptop and the Docker VM, absent parts left out", (
   must(full.some((c) => /Docker VM · 18 CPUs · 15\.6 GB · nodes use 1\.9 cores · 6\.2 GB/.test(c)), "Docker VM chip wrong: " + JSON.stringify(full));
   must(txt({ cpus: 12 }).length === 0, "nothing known, no chips");
 });
+scenario("events card: newest first with +MM:SS, a hostile message is plain text", () => {
+  const rows = [{ t: 1000, elapsed: 7, type: "Normal", reason: "Scheduled", kind: "Pod", name: "pg-main-1", message: "<img src=x onerror=alert(1)>", count: 1 },
+                { t: 990, elapsed: -2, type: "Warning", reason: "Failed", kind: "Pod", name: "pg-main-2", message: "boom", count: 3 },
+                { t: 5000, elapsed: 3725, type: "Normal", reason: "Late", kind: "Cluster", name: "pg-main", message: "ok", count: 1 }, { t: null, elapsed: null, type: "Normal", reason: "NoTime", kind: "", name: "", message: "m", count: 1 }];
+  const r = render(base({ events: rows }));
+  const evHtml = find(r.root, (e) => e._cls.has("evs"))[0].innerHTML;
+  must(/\+00:07/.test(evHtml) && /-00:02/.test(evHtml) && /\+1:02:05/.test(evHtml), "elapsed must read +00:07, -00:02 and +1:02:05: " + evHtml.slice(0, 200));
+  must(!/<img/.test(evHtml) && /&lt;img/.test(evHtml), "a hostile event message must be escaped");
+  must(/\(x3\)/.test(evHtml) && /ev warn/.test(evHtml), "a repeated warning must show its count and the warn class");
+  must(/no events yet/.test(find(render(base({ events: [] })).root, (e) => e._cls.has("evs"))[0].innerHTML), "empty list must say so");
+});
 scenario("recorded fixtures draw without throwing", () => {
   if (!fs.existsSync(FIX)) return;
   for (const f of fs.readdirSync(FIX).filter((x) => x.endsWith(".json"))) {

@@ -4,7 +4,7 @@
 const Live = (() => {
   const COAL = "#28495a", SLATE = "#567f8d", MIST = "#a8c2ca", FROST = "#e8f2f5", GOLD = "#e7c568", CORAL = "#e96f4c", GREEN = "#05825f", TEAL = "#1d9a9a", BLUE = "#2f7fd0", WARM = "#fbf3e1", PINK = "#fbeeea";
   const NS = "http://www.w3.org/2000/svg", W = 760, BAND = 372;
-  let chip, root, head, ctrl, ctrlPods, svg, bks, legend, gStatic, gArrows, gPods;
+  let chip, evs, root, head, ctrl, ctrlPods, svg, bks, legend, gStatic, gArrows, gPods;
   const prev = { role: {}, lsn: {}, busy: {}, sig: {} }, pods = {}, podEls = new Map();
   let state = null;
 
@@ -29,7 +29,8 @@ const Live = (() => {
       `<span><i style="border-color:${CORAL}"></i>base backup</span><span><i style="border-color:${TEAL}"></i>Klio stream / tier 2</span>` +
       `<span><i style="border-color:${GREEN}"></i>application writes</span>` +
       `<span class="lnote">gold arrow: WAL archived per segment (Barman). Teal arrow: WAL streamed continuously (Klio).</span>` });
-    root.append(head, h("div", { class: "lbody" }, ctrl, svg, h("div", { class: "lsec" }, "Backups"), bks, legend));
+    evs = h("div", { class: "evs" });
+    root.append(head, h("div", { class: "lbody" }, ctrl, svg, h("div", { class: "lsec" }, "Backups"), bks, legend, h("div", { class: "lsec" }, "Kubernetes events"), evs));
     setInterval(paintAge, 1000);
   }
 
@@ -291,6 +292,21 @@ const Live = (() => {
     e.innerHTML = `<div class="pn"><span class="dotw"></span><span class="nm">${esc(c.name)}</span><span class="nd"> · ${esc(c.detail)}</span></div>`;
   }
 
+  /* time since the demo started (the operator was installed): +00:07, +1:02:05 from one hour, -00:07 before it; "" when unknown */
+  function fmtElapsed(s) {
+    if (s == null) return "";
+    const a = Math.abs(s), hh = Math.floor(a / 3600), mm = String(Math.floor((a % 3600) / 60)).padStart(2, "0"), ss = String(a % 60).padStart(2, "0");
+    return (s < 0 ? "-" : "+") + (hh ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`);
+  }
+  /* the latest events of the demo namespace, newest first. Every text comes from the cluster: it goes through esc(), never in as markup. */
+  function drawEvents(rows) {
+    evs.innerHTML = rows.length ? rows.map((r) => {
+      const clock = r.t ? new Date(r.t * 1000).toTimeString().slice(0, 8) : "";
+      return `<div class="ev${r.type === "Warning" ? " warn" : ""}"><span class="el" title="${esc(clock)}">${esc(fmtElapsed(r.elapsed))}</span>` +
+        `<span class="ek">${esc(r.kind)}/${esc(r.name)}</span><span class="er">${esc(r.reason)}</span><span class="em">${esc(r.message)}${r.count > 1 ? ` (x${r.count})` : ""}</span></div>`;
+    }).join("") : `<div class="ev none">no events yet</div>`;
+  }
+
   /* an ObjectStore is a custom resource, not a pod: one chip in the same style, with the bucket it really points at */
   function updateStoreChip(e, s) {
     e.className = "pod operator";
@@ -327,6 +343,7 @@ const Live = (() => {
     for (const [k, e] of podEls) if (!seen.has(k)) { podEls.delete(k); e.remove(); }
     ctrl.style.display = plat.length || stores.length || st.machine ? "" : "none";
     chip.textContent = headline(st);
+    drawEvents(st.events || []);
 
     // graph
     const cl = st.clusters.slice().sort((a, b) => (a.bootstrap === "recovery") - (b.bootstrap === "recovery") || a.name.localeCompare(b.name));

@@ -60,6 +60,20 @@ def stats_problems():
     pods, node = k.parse_summary(summary)
     if list(pods) != [("demo", "pg-main-1")] or pods[("demo", "pg-main-1")]["nano"] != 4200 or node != {"cpu_m": 679, "mem": 1757261824}:
         out.append(f"kube_stats.parse_summary gave {pods} and {node}")
+    ev = [{"lastTimestamp": "2026-12-02T22:00:07Z", "type": "Normal", "reason": "Scheduled", "message": "<img src=x onerror=alert(1)>", "involvedObject": {"kind": "Pod", "name": "pg-main-1"}},
+          {"lastTimestamp": "2026-12-02T21:59:58Z", "type": "Warning", "reason": "Failed", "message": "x" * 400, "count": 3, "involvedObject": {"kind": "Pod", "name": "pg-main-2"}},
+          {"reason": "NoTime", "message": "m"}]
+    zero = k._epoch("2026-12-02T22:00:00Z")
+    rows = k.event_rows(ev, zero, limit=2)
+    if [r["reason"] for r in rows] != ["Scheduled", "Failed"] or [r["elapsed"] for r in rows] != [7, -2]:
+        out.append(f"kube_stats.event_rows: newest first, elapsed 7 and -2 expected, got {[(r['reason'], r['elapsed']) for r in rows]}")
+    if len(rows[1]["message"]) != 300 or rows[1]["count"] != 3 or rows[0]["message"] != ev[0]["message"]:
+        out.append("kube_stats.event_rows: messages are cut at 300 characters and otherwise unchanged (the page escapes them)")
+    if k.event_rows(ev, None)[0]["elapsed"] is not None or k.event_rows([ev[2]], zero)[0]["elapsed"] is not None:
+        out.append("kube_stats.event_rows: no zero or no time must give elapsed None")
+    dep = [{"metadata": {"namespace": "cnpg-system", "name": "cnpg-controller-manager", "creationTimestamp": "2026-12-02T22:00:00Z"}}]
+    if k.started_at(dep, "cnpg-system", "cnpg-controller-manager") != zero or k.started_at([], "cnpg-system", "cnpg-controller-manager") is not None:
+        out.append("kube_stats.started_at: the Deployment's creation time, or None")
     return out
 
 

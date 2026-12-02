@@ -260,6 +260,7 @@ def build_state():
     servers_j = g("/apis/klio.cnpg.io/v1alpha1/servers")["items"]
     pcfg_j = g("/apis/klio.cnpg.io/v1alpha1/pluginconfigurations")["items"]
     deploys_j = g("/apis/apps/v1/deployments")["items"]
+    events_j = g(f"/api/v1/namespaces/{NS_DEMO}/events")["items"]
     certs_j = g("/apis/cert-manager.io/v1/certificates")["items"]
     secrets_j = g(f"/api/v1/namespaces/{NS_DEMO}/secrets")["items"]
     svcs_j = g(f"/api/v1/namespaces/{NS_DEMO}/services")["items"]
@@ -388,6 +389,7 @@ def build_state():
              "scheduled": sorted(names["sched"]), "poolers": poolers, "servers": servers, "ops": ops,
              "catalog": sorted(names["catalogs"]), "stores": store_chips(stores_j),
              "writer": writer.view(WRITER, time.monotonic()), "machine": machine(),
+             "events": kube_stats.event_rows(events_j, kube_stats.started_at(deploys_j, "cnpg-system", "cnpg-controller-manager")),
              "leftovers": bool(servers) or bool(names["secrets"] & {"klio-server-tls", "klio-dr-tls", "klio-server-ca"}), "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
              "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": int(os.environ.get("RUSTFS_CONSOLE_PORT", "9001"))}}
     state["done"] = content.evaluate_done(state)
