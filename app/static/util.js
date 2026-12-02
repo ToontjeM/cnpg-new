@@ -20,6 +20,14 @@ const api = async (path, body, ms = 8000) => {
 /* Answers can arrive out of order. `ordered()` hands out a ticket per request and says whether an answer is still the newest one seen so far:
    const t = tickets.next(); ... if (!tickets.accept(t)) return;   (an answer older than one already applied is dropped) */
 const ordered = () => { let issued = 0, applied = 0; return { next: () => ++issued, accept: (t) => (t < applied ? false : ((applied = t), true)) }; };
+/* Is there anything to reset? Pure: the state in, {enabled, why} out. The state does not see bucket contents, so a demo that only left
+   bucket data behind reads as "nothing to reset"; the server's `leftovers` flag covers the ObjectStore, Klio servers and Klio secrets. */
+function resetState(st) {
+  if (!st || !st.connected) return { enabled: false, why: "The kind cluster is not reachable." };
+  const made = (st.clusters || []).length || (st.backups || []).length || (st.poolers || []).length || (st.servers || []).length ||
+    (st.stores || []).length || st.app || st.leftovers || (st.ops && (st.ops.cnpg || st.ops.barman || st.ops.klio));
+  return made ? { enabled: true, why: "Remove everything the demo created" } : { enabled: false, why: "Nothing to reset yet: the demo has not created anything." };
+}
 function toast(msg) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 3200);

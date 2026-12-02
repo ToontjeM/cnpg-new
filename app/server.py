@@ -368,7 +368,8 @@ def build_state():
              "services": {x["metadata"]["name"] for x in svcs_j}}
     state = {"connected": True, "t": time.time(), "nodes": nodes, "pods": pods, "pvcs": pvcs, "clusters": clusters, "backups": backups,
              "scheduled": sorted(names["sched"]), "poolers": poolers, "servers": servers, "ops": ops,
-             "catalog": sorted(names["catalogs"]), "stores": store_chips(stores_j), "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
+             "catalog": sorted(names["catalogs"]), "stores": store_chips(stores_j),
+             "leftovers": bool(servers) or bool(names["secrets"] & {"klio-server-tls", "klio-dr-tls", "klio-server-ca"}), "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
              "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": int(os.environ.get("RUSTFS_CONSOLE_PORT", "9001"))}}
     state["done"] = content.evaluate_done(state)
     state["blocked"] = content.evaluate_blocked(state)

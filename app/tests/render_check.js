@@ -134,6 +134,16 @@ scenario("header chip: instances ready and the primary", () => {
   const txt = find(r.head, (e) => e._cls.has("hchip"))[0].textContent;
   must(txt === "3/3 instances ready · primary pg-main-1", `unexpected header chip "${txt}"`);
 });
+scenario("resetState(): off on a fresh platform, on once the demo created something, off when unreachable", () => {
+  const ctx = vm.createContext({ document: {}, fetch() {}, AbortSignal: {} });
+  vm.runInContext(fs.readFileSync(path.join(STATIC, "util.js"), "utf8").replace(/^const \$ =.*$/m, "") + "\n;globalThis.__reset = resetState;", ctx);
+  const fresh = { connected: true, clusters: [], backups: [], poolers: [], servers: [], stores: [], app: null, leftovers: false, ops: { cnpg: false, barman: false, klio: false, certmanager: true, rustfs: true } };
+  must(ctx.__reset(fresh).enabled === false, "fresh platform must be off");
+  must(ctx.__reset({ ...fresh, ops: { ...fresh.ops, cnpg: true } }).enabled === true, "operator installed must be on");
+  must(ctx.__reset({ ...fresh, stores: [{ name: "barman-store" }] }).enabled === true, "an ObjectStore must be on");
+  must(ctx.__reset({ ...fresh, leftovers: true }).enabled === true, "leftovers must be on");
+  must(ctx.__reset({ ...fresh, connected: false }).enabled === false && /not reachable/.test(ctx.__reset({ connected: false }).why), "unreachable must be off with a reason");
+});
 scenario("recorded fixtures draw without throwing", () => {
   if (!fs.existsSync(FIX)) return;
   for (const f of fs.readdirSync(FIX).filter((x) => x.endsWith(".json"))) {

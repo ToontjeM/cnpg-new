@@ -391,6 +391,19 @@ svg.graph text { font-family: var(--sans); }
 .termbox { height: 62vh; padding: 10px 6px 6px 12px; }
 .termbox .xterm-viewport { background-color: #0a171d !important; }
 
+/* WP7: Reset in the top bar, the confirm dialog, minimized consoles */
+.brand .reset-top { margin-left: 6px; border: 1.5px solid var(--coral); color: var(--coral); background: transparent; border-radius: 8px; padding: 6px 12px; font: 700 11.5px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; }
+.brand .reset-top:hover:not([disabled]) { background: var(--coral); color: #fff; }
+.brand .reset-top[disabled] { opacity: .35; cursor: not-allowed; }
+.btn.danger { background: var(--coral); border-color: var(--coral); color: #fff; }
+.btn.danger:hover { filter: brightness(1.08); background: var(--coral); }
+.modal-min { font-size: 22px; }
+.modal-back.min { inset: auto 16px 16px auto; background: none; padding: 0; overflow: visible; pointer-events: none; display: block; }
+.modal-back.min .modal { pointer-events: auto; width: 360px; max-height: none; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+.modal-back.min .modal-body { display: none; }
+.modal-back.min .modal-head { padding: 8px 14px; }
+.modal-back.min .modal-head h2 { font-size: 14px; } .modal-back.min .modal-sub { display: none; }
+
 /* WP3: platform chips and the header line */
 .live .lhead .hchip { font: 500 11px/1 var(--display); letter-spacing: .04em; text-transform: none; color: var(--mist); }
 .pod.crashing { border-color: var(--coral); } .pod.crashing::before, .pod.crashing .dotw { background: var(--coral); }

@@ -16,6 +16,7 @@ async function boot() {
   await refresh();
   const poll = async () => { await refresh(); setTimeout(poll, S.running ? 600 : 1200); };   // faster while a step runs, never two polls at once
   setTimeout(poll, 1200);
+  $("#reset-btn").addEventListener("click", resetDemo);
   const again = () => { if (!document.hidden) refresh({ fresh: true }); };                     // a tab that was hidden or unfocused catches up at once
   document.addEventListener("visibilitychange", again); window.addEventListener("focus", again);
   if (new URLSearchParams(location.search).has("bash")) openBashConsole();
@@ -37,7 +38,7 @@ async function refresh({ fresh = false } = {}) {
   try { st = await api(fresh ? "/api/state?fresh=1" : "/api/state"); } catch { st = { connected: false, t: Date.now() / 1000, nodes: [], pods: [], clusters: [], backups: [], done: {} }; }
   if (!tickets.accept(ticket)) return;                    // a newer answer was already applied
   S.state = st;
-  renderPills(); markTabs(); markSteps(); fillChecks();
+  renderPills(); markTabs(); markSteps(); fillChecks(); markReset();
   if (!$("#layout").classList.contains("nolive")) Live.update(S.state);
 }
 
@@ -144,9 +145,8 @@ function introPage() {
     h("div", { class: "seclabel" }, "This environment"),
     h("div", { class: "checks", id: "checks" }),
     h("div", { style: "margin-top:20px;display:flex;gap:10px;flex-wrap:wrap;align-items:center" },
-      h("button", { class: "btn", id: "reset-btn", onclick: resetDemo }, "Reset the demo"),
       h("span", { style: "color:var(--slate);font-size:13px;flex:1;min-width:260px" },
-        "Removes everything the tabs create (clusters, backups, operators, the Klio server, bucket contents) and returns to the freshly provisioned platform. About two minutes.")),
+        "The button at the top left, \"Reset the demo\", removes everything the tabs create (clusters, backups, operators, the Klio server, bucket contents) and returns to the freshly provisioned platform. It is off until the demo has created something. About two minutes.")),
     h("p", { class: "footnote", html: "Your own terminal: <code>export KUBECONFIG=\"$PWD/state/kubeconfig\"</code> in the repository folder gives you the same <code>kubectl</code> the steps use." })));
 
   wrap.append(h("footer", { class: "foot" }, "©EDB 2026 — ALL RIGHTS RESERVED."));
@@ -169,8 +169,33 @@ function fillChecks() {
   row("ok", "PostgreSQL from your laptop", `NodePort published on localhost:${st.ports.pg} once the cluster exists (user app)`);
 }
 
+/* The reset button lives in the top bar. It is off while there is nothing to reset, and while a reset runs. */
+function markReset() {
+  const b = $("#reset-btn");
+  if (!b || S.resetting) return;
+  const r = resetState(S.state);
+  b.disabled = !r.enabled; b.title = r.why;
+}
+
+/* A confirmation that is not one Enter away: the safe button has the focus, and the destructive one says what it does. */
+function confirmReset() {
+  return new Promise((resolve) => {
+    let answered = false;
+    const answer = (v) => { answered = true; resolve(v); m.close(); };
+    const cancel = h("button", { type: "button", class: "btn", onclick: () => answer(false) }, "Cancel");
+    const go = h("button", { type: "button", class: "btn danger", onclick: () => answer(true) }, "Remove everything");
+    const m = openModal("Reset the demo?", "this cannot be undone",
+      h("p", {}, "This removes every cluster, backup, pooler and the writer, the Barman Cloud plugin, Klio and the CloudNativePG operator, and empties both S3 buckets."),
+      h("p", {}, "The platform stays: the kind cluster, the images, cert-manager, RustFS, the Age key and this page. Getting back to where you are now takes several minutes."),
+      h("div", { style: "display:flex;gap:10px;justify-content:flex-end;margin-top:18px" }, cancel, go));
+    m.onclose = () => { if (!answered) resolve(false); };
+    cancel.focus();
+  });
+}
+
 async function resetDemo() {
-  if (!confirm("Remove everything the demo created and return to the freshly provisioned platform?")) return;
+  if (S.resetting || !(await confirmReset())) return;
+  S.resetting = true;
   const b = $("#reset-btn"); b.disabled = true; b.textContent = "Resetting…";
   const { id } = await api("/api/reset", {});
   const out = h("pre", { class: "psqlout" }, "");
@@ -186,8 +211,8 @@ async function resetDemo() {
     }
   } catch (e) { out.append(document.createTextNode("\n[lost contact with the demo server] " + e)); }
   finally { modal.lock(false); }
-  b.disabled = false; b.textContent = "Reset the demo"; S.ran = {};
-  refresh();
+  S.resetting = false; b.textContent = "Reset the demo"; S.ran = {};
+  await refresh({ fresh: true }); markReset();
 }
 
 const ARCH_SVG = (() => {
@@ -240,8 +265,14 @@ function openModal(title, sub, ...body) {
       h("div", { class: "modal-head" }, h("h2", {}, title), h("span", { class: "modal-sub" }, sub), x),
       h("div", { class: "modal-body" }, body)));
   const onkey = (e) => { if (e.key === "Escape" && !pinned) tryClose(); };
-  const api2 = { close, lock, el: modal, pin: (v) => { pinned = v; }, onclose: null };
+  const api2 = { close, lock, el: modal, pin: (v) => { pinned = v; }, onclose: null, minimizable };
   function close() { if (api2.onclose) api2.onclose(); modal.remove(); document.removeEventListener("keydown", onkey); document.body.classList.remove("modal-open"); }
+  /* a minimize button for the consoles: the modal shrinks to a bar at the bottom right and everything inside, a running shell included, keeps living */
+  function minimizable() {
+    const b = h("button", { class: "modal-x modal-min", type: "button", "aria-label": "Minimize", title: "Minimize: the console keeps running" }, "–");
+    b.onclick = () => { const on = modal.classList.toggle("min"); b.textContent = on ? "▢" : "–"; b.title = on ? "Restore" : "Minimize: the console keeps running"; document.body.classList.toggle("modal-open", !on); if (!on) window.dispatchEvent(new Event("resize")); };
+    x.before(b);
+  }
   function lock(on) { locked = on; x.disabled = on; x.title = on ? "available when the reset is complete" : ""; }
   document.addEventListener("keydown", onkey); document.body.classList.add("modal-open"); document.body.append(modal);
   return api2;
@@ -292,6 +323,7 @@ async function openSqlConsole() {
     h("div", { class: "sqlbox", id: "sql-modal" },
       h("div", { class: "sqlbar" }, h("span", {}, "SQL"), h("span", { class: "grow" }), h("span", { class: "sel" }, "on", sel), h("span", { class: "sel" }, "db", db), clear, run), ta),
     meta, out, cmdl);
+  m.minimizable();
   draw(); ta.focus();
 }
 
@@ -302,7 +334,7 @@ const b64dec = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
 function openBashConsole() {
   if ($("#bash-modal")) return;
   const holder = h("div", { class: "termbox", id: "bash-modal" });
-  const m = openModal("Bash Console", "interactive bash on this machine · type exit to close", holder);
+  const m = openModal("Bash Console", "interactive bash on this machine · type exit to close", holder); m.minimizable();
   m.el.querySelector(".modal").classList.add("termmodal");
   const term = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace", scrollback: 5000,
     theme: { background: "#0a171d", foreground: "#cfe0e6", cursor: "#e7c568" } });
