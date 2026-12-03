@@ -33,3 +33,5 @@ Deferred: 3. The editor with its own window for YAML and SQL, files in `state/ma
 - `check.py` (every step has a one-line `what`), `node --check`, the render check (19 scenarios, one new with the classification rules, a hostile line escaped, YAML key tinting).
 - The text sent to `/api/run` is still the textarea's value; the view only displays it. Reset restores the text and redraws the view.
 - NOT run: the page in a browser. The click-to-edit toggle, the colors, the focus behaviour and the look of the `what` line are written from the code only.
+
+Idea 15 (2026-12-03) is merged into this plan: Stephen asks again for stage 3, with the editor directly under the command box and `apply` calling the file. No decision changed; see idea 6 in `Ideas for improvement.md`, "Stephen asks again".

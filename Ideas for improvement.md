@@ -20,6 +20,7 @@ Written on the branch that was active when it was made (`Stephen_test`), as `CLA
 | 12 | Fix the dangling `../cnpg` reference in the docs | Docs | S | Part 5 of `COMMENTS.md` | Yes (which folder) | Medium, built (`92b41f2`) |
 | 13 | Bring the modern demo's best graph ideas into the Live graph (writer states and numbers, disk badge, CPU, operator status words, events card) | Feature | M to L, in five phases | Part 5 of `COMMENTS.md`, #22 #18 #28 | Yes | Medium, phases 1 to 4 built (`9723244`, `5a87b2b`, `92cb1cb`, `cc46955`), phase 5 in part |
 | 14 | Intro page (tab 00): make it obvious that the architecture picture is a scripted animation, and that the live version is in the demo | Fix | S | Stephen, 2026-12-03 | Yes (wording, whether to link the live graph) | Not started |
+| 15 | The step's `kubectl apply` runs a YAML file, and an editor under the command box shows and edits that file | Feature | merged into 6 (the editor stage) | Stephen, 2026-12-03 | see 6 | Merged into 6 |
 
 ## Status after the `/get-lucky` run (2026-12-02, branch `stephen_get_lucky`)
 
@@ -107,6 +108,8 @@ Dependencies: 5 before 11. 6 is one change to the card in `app/static/app.js`, d
 **Kind and size.** Feature, L. One change to the card in `app/static/app.js`; four wishes.
 
 **YAML and SQL in their own editor, a shell box without `EOF` (#4, #30).** 21 of 55 steps contain a heredoc: 18 YAML (1.6, 1.7, 2.1, 2.5, 2.8, 3.2, 3.4, 4.1, 4.5, 6.1, 7.2, 7.4, 7.5, 7.8, 7.9, 7.10, 7.12, 7.14) and 3 SQL (2.4, 4.3, 4.4). Today each card is one plain `<textarea>`. Constraint: the command shown must be exactly what runs. Hiding the `EOF` would break that, so the idea is: the editor saves `state/manifests/<step id>.yaml` when you press Run, and the shown command is `kubectl apply -f state/manifests/2.8-pooler.yaml`. Nothing is hidden and the file name can be copied. Cost: a file write in `/api/run` (name taken from the step id, never from the browser), so `security-review` first, and `app/reset.sh` must clear the folder. Five heredocs substitute shell values (4.5, 7.8, 7.9, 7.10, 7.12): leave those alone. Highlighting is hand-written (YAML keys, strings, comments, SQL keywords); a library such as CodeMirror needs a vendored bundle and Stephen's yes under rule 3.
+
+**Stephen asks again (2026-12-03, filed as idea 15, merged here).** Two requirements, in his words: the `apply` command should call a YAML file, and an editor that shows and edits that YAML should sit just below the terminal (the command box) that runs the command. Read against the design above: the file-based option (`kubectl apply -f state/manifests/<step id>.yaml`) is what he asks for, so it is the one to build; the new facts are the place and the behavior. The editor is part of the step card, directly under the command box, and it opens already showing the file's text (the step's default YAML, or the saved edit). Run saves the editor text to the file first, then runs the command, so the file on disk is what `apply` reads. Questions for the plan: a "Reset to default" button for the editor; what the editor shows when the step has no YAML (no editor); the five steps whose heredoc substitutes shell values (4.5, 7.8, 7.9, 7.10, 7.12) keep their heredoc unless the values move into `config.env` tokens like `@PG_..@`; whether the editor edits the file on disk even when the user changes the command text. The security gate is unchanged: the file name comes from the step id on the server, never from the browser, and `security-review` runs before it is built.
 
 **Color on commands (#31).** Three levels: control commands that act on the cluster (`apply`, `patch`, `delete`, `scale`, `kubectl cnpg promote|restart|fencing|hibernate|backup`, `helm upgrade`) strongest; commands that show the consequence (`get`, `describe`, `cnpg status`, `logs`, `wait`, `psql` selects) medium; plumbing (`echo`, `sleep`, `until`, variable assignments, comments) weakest. About 735 command lines in 55 steps, about 78 look like plumbing. A classifier by first words is a heuristic: test it against all lines. A textarea cannot color text, so either an overlay (transparent textarea over a `<pre>`, fragile with scrolling) or a colored read-only view with an Edit button. Start with the read-only view on one tab.
 
@@ -282,6 +285,10 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 **How to check it.** Reload tab `00` with and without a demo cluster: the badge and the line are visible in both cases and the link opens the first demo tab. `node --check app/static/app.js` and `python3 app/check.py` stay green. Look at it in a browser, because the render check does not draw the Intro page.
 
 **Files.** `app/static/app.js` (`introPage`, `ARCH_SVG`), `app/static/app.css` (`.arch`), and `README.md` if the Intro is described there (rule 6).
+
+## 15. The `apply` command calls a YAML file, with an editor under the command box
+
+**Merged into idea 6** (2026-12-03): same files (`app/static/app.js` `stepCard`, `app/content*.py`, `app/server.py` `/api/run`, `app/reset.sh`), same data (the 18 YAML heredocs), same security review, one change to the card. The text, the open questions and the design are in idea 6, under "Stephen asks again". Maturity: Not started, as idea 6 stage 3 (deferred).
 
 ---
 

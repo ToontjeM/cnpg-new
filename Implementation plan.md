@@ -15,7 +15,7 @@ How to build the ideas in `Ideas for improvement.md` (13 ideas, from `COMMENTS.m
 | **WP6** The events card | 13 phase 4 | Own card, own server read, own security review |
 | **WP7** Top bar: Reset and consoles | 9, 10 | Both change the top bar and `openModal` in `app.js` |
 | **WP8** Proof in the steps | 2 (progress in 6.2), 4 | Content edits in `app/content*.py` plus the done mark |
-| **WP9** The step card | 6 | Second title, colors, editor: one card in `app.js`, in three gated stages |
+| **WP9** The step card | 6, 15 | Second title, colors, editor: one card in `app.js`, in three gated stages |
 | **WP10** Prometheus and links to the UIs | 7 (Prometheus, links) | New components, needs Stephen's yes (rule 3) |
 | **WP11** Versions | 5, 11 | 11 is a one-line change after 5 |
 
