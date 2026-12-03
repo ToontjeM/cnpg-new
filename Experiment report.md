@@ -169,3 +169,48 @@ Of 13 ideas: 9 implemented (1, 2, 3, 4, 5, 8, 9, 10, 12), 3 implemented in part 
 **What was not tested.** There is no control run on the slow path of `CLAUDE.md` (one idea at a time, questions answered by the person, plan at High maturity before building). The run shows that free running is fast and cheap, not that it is as good. It replaced questions to the person by logged assumptions, and each assumption is a risk the person did not weigh.
 
 **Next experiments.** A browser check run by Claude (or a short "look at this" list per idea) to cut the person's checking time; one idea built on the slow path for comparison; and building ideas 16, 20 and 21 (the graph layout), which share the same code, to see whether a connected group costs less per idea than the first 13.
+
+## 10. Open topic: Git and GitHub as the record of what was implemented
+
+**Question.** How should the repo record that an idea was implemented, what it means for the repo, and how can the tree be made readable for everyone? Where do the rules go so that Claude follows them without being asked?
+
+### What the run left in Git (read from `bede330..7ba1a07`)
+
+| Observation | Detail |
+| :-- | :-- |
+| What works | 16 commits, one idea (or part of one) each, in the order of the build plan. 11 of 16 have a body with Decision, Confidence, what Ran and what was NOT run. The "NOT run" line is the most useful part: it says what the commit does not prove. All 16 carry the `Co-Authored-By` trailer. |
+| Subjects are long | Only 1 of 16 is 72 characters or less; the longest is 146. Most GitHub list views cut long subjects. |
+| Ideas are bundled | 6 of 16 commits cover two or three ideas ("Ideas 2, 7 (part) and 13 (phase 1)"). One idea cannot be found with one `git log` query. |
+| The link idea to commit is hand-written | The hash column in `Ideas for improvement.md` and the plan folders were typed by Claude. They stay true only while no one rebases or squashes. |
+| Free text, not queryable | "Decision: implement as planned. Confidence: high" cannot be listed with a command. |
+| Nothing on GitHub says it | There is no pull request, no issue per idea, no release note for the run. On GitHub the run is "19 commits ahead of `main`". I could not check for issues: `gh` is not installed. |
+| A small hazard | One commit message writes `#7 #10 #12 ...` for comment numbers. GitHub turns `#7` into a link to issue or pull request 7. The same clash will hit idea and comment numbers in any new message. |
+| All authors are Stephen | Git author is Stephen on all 30 commits since `bede330`; Claude appears only in the trailer. How GitHub shows that trailer was not checked. |
+| A convention already exists | `main` has annotated tags `v1` to `v4`, each with a one-line description. The run has no `v5`. |
+| The rules are not in the repo | `.gitignore` has `CLAUDE.*` (commit `dbaf7c4`), so `CLAUDE.md` and `app/CLAUDE.md` are not tracked. A fresh clone, a cloud session or a colleague does not get the rules on ideas, plans and commits. The only tracked Claude file is `.claude/commands/get-lucky.md`. |
+
+### Ideas to make it readable
+
+1. **One commit per idea, a short subject, the rest in trailers.** Subject: `idea 8: availability counts from the app-writer` (72 characters or less). Body: what changed for the person using the demo, why, what ran and what did not. Then git trailers, which are one line each and can be queried with `git log --format` and `git interpret-trailers`:
+   `Idea: 8`, `Idea-status: built | partial | deferred`, `Part-of: 13 (phase 3)`, `Confidence: high`, `Verified: live | render-check | not-run`, `Co-Authored-By: ...`.
+   Then `git log --grep '^Idea: 8'` lists everything done for idea 8, and one command can build the status table instead of a hand-typed hash column.
+2. **A bundled change is split, or lists every idea in trailers.** Two ideas in one commit means two `Idea:` lines. Refactor passes and fixes get their own commit with a prefix (`refactor:`, `fix:`), as the run did, so they can be skipped when reading.
+3. **One GitHub issue per idea** (title `Idea 8: availability counts`, label `idea`, plus `maturity:low|medium|high` and `status:built|partial|deferred`). The commit says `Closes #N` when the idea is built and `Part of #N` when only a stage is. A deferred idea stays open with a comment that gives the reason. GitHub then shows, with no extra file, which ideas are done, open or parked. Keep the idea file as the design text and put the issue link in it instead of the hash. To avoid the number clash, write comment numbers as `C7` (not `#7`) in messages.
+4. **One pull request per run, merged with a merge commit.** The description is the final report (table of ideas, decision, tests, confidence, the low-confidence list). A merge commit keeps every hash valid, and `git log --first-parent main` then shows one line per run instead of 19 commits, while `git log --graph` still shows the detail. Squash and rebase merges break the hashes cited in the docs and the plans.
+5. **An annotated tag and a release note per run** (`v5: ...`), as `v1` to `v4` do, with the list of ideas built, in part and deferred, and the measured cost and time. This is the "what does it mean for the repo" entry in one place.
+6. **Branch names that say what they are.** `run/2026-12-02-get-lucky` for a free run and `idea/8-availability-counts` for a single idea; `stephen_get_lucky` says who, not what.
+7. **A status table that is generated.** A short script (standard library) can read `Idea:` and `Idea-status:` from the log and print the table; the ideas file then does not need a hand-kept hash column. This is optional and adds a file to maintain.
+
+### Where the rules go
+
+| Where | What goes there | Why there |
+| :-- | :-- | :-- |
+| **`CLAUDE.md`, tracked** | The short rule (about eight lines): one idea per commit, subject format, the trailers, "never `#N` for comment numbers", split refactors, open or update the issue. | Every Claude session reads it, and a clone or a colleague gets it. It is only true for others once `CLAUDE.*` is no longer ignored: ignore `CLAUDE.local.md` and personal files instead. This is Stephen's decision (the file may have been ignored on purpose). |
+| **A skill in `.claude/skills/`, tracked** | The long form: the commit template, trailer list, issue and pull request text, an example. | Loaded only when committing an idea, so `CLAUDE.md` stays short. |
+| **`.claude/commands/get-lucky.md`, tracked, already there** | The run-specific part: one pull request at the end (only if Stephen allows it), the tag, the release note. | It applies to the run, not to every change. |
+| **A `commit-msg` hook** (`.githooks/`, switched on once with `git config core.hooksPath .githooks`) or a Claude Code hook in `.claude/settings.json` | The hard checks: subject length, an `Idea:` trailer when the subject starts with `idea`, no `#N`. | A rule in a text file is a request; a hook is a check. The run's commits followed the written rules well, but a hook is what makes it automatic. |
+| **`.github/`** | `ISSUE_TEMPLATE/idea.md`, `pull_request_template.md`, the label list; later a workflow that runs `check.py` and the render check on each pull request. | The record is then on GitHub, where everyone looks. A workflow is new infrastructure and needs Stephen's yes; it adds no dependency to the app (rule 3). |
+
+**Suggested order.** (1) Stop ignoring `CLAUDE.md` and add the eight lines. (2) Add the issue and pull request templates and the labels. (3) Open the pull request for `stephen_get_lucky` by hand (no `gh` here), merge with a merge commit, tag `v5`. (4) Add the hook once the format has been used for a few commits. (5) Only then consider the generated status table and the workflow.
+
+**What I did not verify.** How GitHub renders the co-author trailer; whether issues or labels exist on the repo; whether `CLAUDE.*` was ignored on purpose; that a hook can be installed without a manual step on a fresh clone (`core.hooksPath` is a per-clone setting).
