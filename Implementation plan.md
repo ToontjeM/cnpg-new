@@ -1,6 +1,6 @@
 # Implementation plan
 
-How to build the ideas in `Ideas for improvement.md` (13 ideas, from `COMMENTS.md`), merged into 11 work packages. Written for the developer (or the delegate) who builds them. Nothing here is built; written on the branch that was active (`Stephen_test`).
+How to build the ideas in `Branch ideas.md` (13 ideas, from `COMMENTS.md`), merged into 11 work packages. Written for the developer (or the delegate) who builds them. Nothing here is built; written on the branch that was active (`Stephen_test`).
 
 **Merging.** Ideas whose implementation touches the same code are one package, so each file is opened once and each change is reviewed once. The table shows what was merged and why.
 
@@ -53,7 +53,7 @@ Idea 13 is spread over WP1, WP3, WP4, WP5, WP6 and WP10 because its five phases 
 
 ## Build order used by the `/get-lucky` run (2026-12-02)
 
-WP0 (render check, before the run took over), WP1, WP2 (and the docs fix of idea 12), WP3, WP8, WP11 part 1, WP7, WP5, WP4, WP6, WP9 (stages 1 and 2), WP10 (the console link only). Not built: WP9 stage 3, WP10 Prometheus, WP11 part 2. The order differs from the suggested one below only where a package had no dependency: WP7 went before WP4 because it is a visible fix that needs no new data. Status of each idea and its commit: `Ideas for improvement.md`, "Status after the `/get-lucky` run".
+WP0 (render check, before the run took over), WP1, WP2 (and the docs fix of idea 12), WP3, WP8, WP11 part 1, WP7, WP5, WP4, WP6, WP9 (stages 1 and 2), WP10 (the console link only). Not built: WP9 stage 3, WP10 Prometheus, WP11 part 2. The order differs from the suggested one below only where a package had no dependency: WP7 went before WP4 because it is a visible fix that needs no new data. Status of each idea and its commit: `Branch ideas.md`, "Status after the `/get-lucky` run".
 
 ## Order and dependencies
 
@@ -376,7 +376,7 @@ Effort (my estimate, not measured): WP0 S, WP1 M, WP2 S, WP3 M, WP4 M to L, WP5 
 1. Every package's own checks pass, and each commit says what was run and what was not.
 2. The six rules of `CLAUDE.md` are true: provisioning still ends with the UI on :8090 and is re-runnable, deprovisioning leaves `state/` empty, the server is stdlib only, the page has no framework or CDN, `check.py` and the syntax checks and the render check are green, and README and the CLAUDE.md files state what is now true.
 3. The stale-page scenarios of WP1 pass without running a status step.
-4. Each built idea is deleted from `Ideas for improvement.md` and its comments from `COMMENTS.md` (summary rows and appendix), and the commit says so.
+4. Each built idea is deleted from `Branch ideas.md` and its comments from `COMMENTS.md` (summary rows and appendix), and the commit says so.
 5. Nothing is pushed or merged to `main` unless Stephen asked.
 
 ## Risks and open points

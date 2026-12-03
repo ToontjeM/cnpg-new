@@ -13,7 +13,7 @@ Edit this file to change the prompt. Everything below the line "Goal:" is Stephe
 ## Notes for this repo (added when this prompt was saved)
 
 - Calling this command is Stephen's explicit request to implement the ideas below High maturity and to push the branch `stephen_get_lucky` (and only that branch). No other branch is pushed, and `main` is never pushed to.
-- The ideas live in `Ideas for improvement.md`; their plans are in `plans/` and the build order is in `Implementation plan.md`. Use them as the list. Where the prompt says `docs/ideas/`, use `plans/<Idea_name>/` instead, and `plans/PLAN.md` is replaced by `Implementation plan.md` (update it, do not create a second plan).
+- The ideas live in `Branch ideas.md`; their plans are in `plans/` and the build order is in `Implementation plan.md`. Use them as the list. Where the prompt says `docs/ideas/`, use `plans/<Idea_name>/` instead, and `plans/PLAN.md` is replaced by `Implementation plan.md` (update it, do not create a second plan).
 - The "existing test suite" of this repo is `python3 app/check.py`, the syntax checks in `CLAUDE.md` ("Commands"), and the render check once WP0 of `Implementation plan.md` exists. There is no unit-test suite: do not write "tests pass" for a change that only ran `check.py`, and say which steps were not run against a live cluster. No demo cluster exists unless `kind get clusters` lists `cnpg-demo`; provision only if the prompt's budget allows.
 - The six rules in `CLAUDE.md` still apply to every commit (one provision script, one deprovision script, minimal dependencies, easy to change, checks green, docs follow the change). A new dependency still needs a written reason; with no one to ask, mark that idea "deferred" instead of adding it.
 - The security checks (`_ok_host`, `X-Demo`, the 127.0.0.1 bind) are never loosened.
@@ -21,7 +21,7 @@ Edit this file to change the prompt. Everything below the line "Goal:" is Stephe
 ---
 
 Goal: improve this repo by implementing the improvement ideas listed in
-`Ideas for improvement.md`.
+`Branch ideas.md`.
 If no list exists, first build one by scanning the repo (code, docs, tests,
 issues), then proceed with it.
 

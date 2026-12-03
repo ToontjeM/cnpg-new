@@ -2,8 +2,6 @@
 
 A GUI-driven CloudNativePG demo on a local kind cluster. Every step shows the exact command, the user can edit it, and the server runs it. A Live cluster panel shows what Kubernetes does about each command. Running it: README.md. Authoring steps: `app/CLAUDE.md` (loads when you work under `app/`).
 
-Stephen's open comments with findings: `COMMENTS.md` (read Parts 1 to 5 before starting a change; when a comment is resolved, delete its detail section in the appendix and its rows in the Part 2 and Part 3 tables, and say so in the commit).
-
 The original script-driven demo is gone from `~/Code/` (there is no `../cnpg`); README.md keeps its script-to-tab mapping as history. Do not point a new reference at `../cnpg`.
 
 ## Rules
@@ -25,15 +23,36 @@ There is no unit-test suite yet. Do not write "tests pass" for a change that onl
 
 `origin` is `github.com/ToontjeM/cnpg-new`; the history is direct commits on `main`. Keep that, one commit per change, with a message that says what changed and why. Do not push, force-push or open a PR unless Stephen asks. Docs-only commits are fine on `main`.
 
-## Where ideas for improvement are written
+## Two idea files: the branch's and main's
 
-Ideas, comments and findings (`COMMENTS.md`) are written only on the branch that is checked out when they come up (check with `git branch --show-current`). Do not switch to `main` to add them, do not copy or merge them to `main` unless Stephen asks, and say which branch they were committed on. `COMMENTS.md` is already on `main` (commit `bede330`); from there on, new and changed ideas live on the active branch only.
+| File | Lives on | Holds |
+| :-- | :-- | :-- |
+| `Branch ideas.md` | every branch where work happens (its own content on each) | Every comment, suggestion and idea raised while that branch is checked out, each with a maturity level. Its first lines state the goal of the branch. |
+| `Ideas for improvement.md` | `main` only (a branch carries a copy, brought in from `main`; never edit the copy on a branch) | The ideas that are general: they make sense whatever any branch is trying to do. |
+
+**Flow for every comment, suggestion or idea.**
+
+1. Write it in `Branch ideas.md` on the checked-out branch (`git branch --show-current`): a table row and a section, numbered, with a maturity level (definitions below). `COMMENTS.md` is no longer used for new items: it stays as the history of comments #1 to #41 and is not updated.
+2. Evaluate it against the goal written at the top of `Branch ideas.md`, and write the verdict in the row's "Scope" cell. **Branch:** it only makes sense for what this branch is testing (its process, its experiment, its reports). **General:** it would be worth doing on `main` regardless of the branch, for example a change to the demo, its setup or its docs. When in doubt, ask Stephen in one line.
+3. A general idea is also added to `Ideas for improvement.md` on `main`, and that commit is made on `main`: use a git worktree so the checked-out branch is not touched (`git worktree add <scratch dir> main`, edit and commit only `Ideas for improvement.md` there, then `git worktree remove`). The commit message says which idea was added and from which branch. Do not push `main` unless Stephen asks.
+4. Main's file keeps its own table (number, idea, kind, size, source, whether it needs a decision, plan maturity) and one section per idea. A new idea gets the next free number in that file; the branch row then says "main idea N". Name a commit hash there only when that commit is on `main`. Say in the idea when something on `main` changed what it assumes.
+5. A branch-only idea stays in `Branch ideas.md` only, numbered `B1`, `B2`.
+
+This replaces the earlier rule that ideas are written on the active branch only and never copied to `main`: Stephen asked for the main file on 2026-12-03.
+
+## From idea to plan
+
+1. Every comment, suggestion or idea from Stephen starts as a numbered row and section of `Branch ideas.md` (what it is, the sources, what it would cost, what is decided) with a maturity level. There is no separate comments file; see "Two idea files" below.
+2. Plan an idea in a `/grill-me` session (the user types it; it runs the `grilling` skill): rounds of numbered questions, each with a recommended answer; the user decides, you look up the facts yourself.
+3. Save the result in `plans/<Idea_name>/`, named after the feature. Its `README.md` grades the plan's maturity (To be started, Started needs answers, Fully planned; definitions in `plans/README.md`). A feature ready to build also has one file per step: objective, context, out of scope, verification written first, line items that each end in a checkable "done when", overall success.
+4. When a grade changes, update the folder README, the `plans/README.md` index and the "Plan maturity" column of the ideas table together.
+5. When an idea is built, update `Branch ideas.md` in the same PR (or the same commit for docs only) so the file says it is done. Start with the table at the top: remove the idea's row (a row left behind makes a built idea look open), then its section, then every pointer to it in other ideas (say it is built, see `version.md`). Remove its folder in `plans/` and its row in `plans/README.md`, and add its `version.md` entry. An idea that is only partly built keeps its row and its section, cut to what is still open, with its size and plan maturity cells updated to say what is built.
 
 ## Ideas, plans and their maturity
 
-Every idea in `Ideas for improvement.md` has a plan in `plans/<Idea_name>/README.md` (one folder per idea; research notes go in the same folder as `research.md`). The folder is created when work on the plan starts, so an idea without a folder is "Not started". `Implementation plan.md` is the combined build order of all ideas; the plan folders are where each idea is worked out.
+Every idea in `Branch ideas.md` has a plan in `plans/<Idea_name>/README.md` (one folder per idea; research notes go in the same folder as `research.md`). The folder is created when work on the plan starts, so an idea without a folder is "Not started". `Implementation plan.md` is the combined build order of all ideas; the plan folders are where each idea is worked out.
 
-**Maturity.** Each idea carries one level, in the "Plan maturity" column of the table in `Ideas for improvement.md` and on the first line of its plan (`**Maturity: Low.**`). Raise it only when the definition is met, never to unblock work.
+**Maturity.** Each idea carries one level, in the "Plan maturity" column of the table in `Branch ideas.md` and on the first line of its plan (`**Maturity: Low.**`). Raise it only when the definition is met, never to unblock work.
 
 | Level | Meaning |
 | :-- | :-- |
@@ -53,7 +72,7 @@ Every idea in `Ideas for improvement.md` has a plan in `plans/<Idea_name>/README
 
 1. The plan folder: decisions settled (with date), line items, verification, open points.
 2. `Implementation plan.md`: the work package of that idea. Replace the "defaults taken" it assumed by what was settled, and fix its line items and "done when".
-3. `Ideas for improvement.md`: the idea's maturity, and any fact the plan proved wrong.
+3. `Branch ideas.md`: the idea's maturity, and any fact the plan proved wrong.
 
 **After each plan, evaluate the other ideas against it** before moving on:
 
@@ -62,7 +81,7 @@ Every idea in `Ideas for improvement.md` has a plan in `plans/<Idea_name>/README
 - **Refine** the text, sizes and dependencies of the other ideas and work packages when the new plan changes a fact they rely on (a new field in the state, a new file, a decision that settles a shared question).
 - Say in the commit message what was merged, split or refined, or that nothing needed to change.
 
-When an idea is built, delete its plan folder, its section in `Ideas for improvement.md`, its work package or line items in `Implementation plan.md`, and its comments in `COMMENTS.md`, and say so in the commit.
+When an idea is built, delete its plan folder, its section in `Branch ideas.md`, its work package or line items in `Implementation plan.md`, and say so in the commit.
 
 ## Where to change what
 

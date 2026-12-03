@@ -4,6 +4,9 @@ Ideas for CloudNativePG Studio, built from Stephen's comments in `COMMENTS.md`. 
 
 Written on the branch that was active when it was made (`Stephen_test`), as `CLAUDE.md` asks. How to build them, merged into work packages: `Implementation plan.md`. The plan of each idea lives in `plans/<Idea_name>/README.md` and each idea has a maturity level; the rules are in `CLAUDE.md` ("Ideas, plans and their maturity"). Sizes are my estimates, not measured: S under an hour, M a few hours, L a day or more. **verified** means read in the code or run on this machine on 2026-12-02; **not verified** says what is still open.
 
+
+**How this file is kept (from 2026-12-03).** Every comment, suggestion or idea is first written in the `Branch ideas.md` of the branch where it comes up, with a maturity level and a scope. A general idea (one that makes sense whatever a branch is trying to do) is then added here, on `main`, by a commit that touches only this file. Ideas that only make sense for one branch's experiment stay in that branch's file. Ideas 14 to 22 were added this way from the branch `stephen_get_lucky`; their source is Stephen's comments of 2026-12-03 (the comments themselves are in that branch's `COMMENTS.md`, numbers #32 to #41).
+
 | # | Idea | Kind | Size | From comments | Needs a decision | Plan maturity |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
 | 1 | Make the page follow the cluster: visible age, ordered refreshes, a fresh snapshot after a run | Fix | S to M | #7 #10 #12 #13 #14 #19 #25 #27 | No | Medium, built (`1862a60`) |
@@ -21,17 +24,19 @@ Written on the branch that was active when it was made (`Stephen_test`), as `CLA
 | 13 | Bring the modern demo's best graph ideas into the Live graph (writer states and numbers, disk badge, CPU, operator status words, events card) | Feature | M to L, in five phases | Part 5 of `COMMENTS.md`, #22 #18 #28 | Yes | Medium, phases 1 to 4 built (`9723244`, `5a87b2b`, `92cb1cb`, `cc46955`), phase 5 in part |
 | 14 | Intro page (tab 00): make it obvious that the architecture picture is a scripted animation, and that the live version is in the demo | Fix | S | Stephen, 2026-12-03 | Yes (wording, whether to link the live graph) | Not started |
 | 15 | The step's `kubectl apply` runs a YAML file, and an editor under the command box shows and edits that file | Feature | merged into 6 (the editor stage) | Stephen, 2026-12-03 | see 6 | Merged into 6 |
-| 16 | Live graph layout, round 2: machine chips in a page footer; app-writer and pooler as pods; one vertical stack (clients, pooler, services rw, ro, r) | Feature | M | #32 #33 #34 | No | Not started |
-| 17 | The object store shows the backups, and a restore shows that it reads the backups of `pg-main` from the same bucket | Feature | M | #35 #36 | No | Not started |
-| 18 | A small AI helper in the Bash console that suggests commands to inspect the cluster | Feature | L | #37 | Yes (which option, new dependency, remote service, cost) | Not started |
-| 19 | A "Workload" tab next to Kubernetes events: log of the writer and reader, with totals of retries, failures and time disconnected | Feature | M | #38 | Yes (retry in the writer, a reader pod) | Not started |
-| 20 | Namespaces in the Live graph: the main cluster's namespace always framed, the others as small chips in the Platform frame that open on click, with minimize and hide icons | Feature | M to L | #39 | Yes | Not started |
-| 21 | Expand gives the Live graph space instead of zooming it: nodes keep their size, the layout rearranges for the width, optional pop-out window | Feature | M to L | #40 | Yes | Not started |
-| 22 | Reset in parts: a drop-down on Reset to go back to the start of a chosen tab (01 Platform ... 07 Klio) | Feature | M | #41 | Yes | Not started |
+| 16 | Live graph layout, round 2: machine chips in a page footer; app-writer and pooler as pods; one vertical stack (clients, pooler, services rw, ro, r) | Feature | M | Stephen, 2026-12-03 | No | Not started |
+| 17 | The object store shows the backups, and a restore shows that it reads the backups of `pg-main` from the same bucket | Feature | M | Stephen, 2026-12-03 | No | Not started |
+| 18 | A small AI helper in the Bash console that suggests commands to inspect the cluster | Feature | L | Stephen, 2026-12-03 | Yes (which option, new dependency, remote service, cost) | Not started |
+| 19 | A "Workload" tab next to Kubernetes events: log of the writer and reader, with totals of retries, failures and time disconnected | Feature | M | Stephen, 2026-12-03 | Yes (retry in the writer, a reader pod) | Not started |
+| 20 | Namespaces in the Live graph: the main cluster's namespace always framed, the others as small chips in the Platform frame that open on click, with minimize and hide icons | Feature | M to L | Stephen, 2026-12-03 | Yes | Not started |
+| 21 | Expand gives the Live graph space instead of zooming it: nodes keep their size, the layout rearranges for the width, optional pop-out window | Feature | M to L | Stephen, 2026-12-03 | Yes | Not started |
+| 22 | Reset in parts: a drop-down on Reset to go back to the start of a chosen tab (01 Platform ... 07 Klio) | Feature | M | Stephen, 2026-12-03 | Yes | Not started |
 
 ## Status after the `/get-lucky` run (2026-12-02, branch `stephen_get_lucky`)
 
-Built unattended, at maturity Low, on Stephen's explicit request. Nothing was merged to `main`. What was verified and what was not is in each commit message and in `plans/<Idea_name>/README.md`.
+Built unattended, at maturity Low, on Stephen's explicit request. Nothing was merged to `main` by the run itself (see the update below). What was verified and what was not is in each commit message and in `plans/<Idea_name>/README.md`.
+
+**Update 2026-12-03.** The commits of the run up to `7ba1a07` are now on `main`, followed by `42bbcb1` (Ton Machielsen, "Polish Stephen's improvements"). That commit removed the CPU and backends numbers, the Laptop and Docker VM chips and the disk badge (ideas 7 and 13, phases 1 and 2) and the code that fed them, and added floating consoles, known database logins, a "Deploy the full platform" button on the Platform tab and a faster step 6.2. Where a row or section below says those parts are built, it describes the run's branch before that commit.
 
 - **Verified against a live cluster:** the state fields (`stores`, `writer`, `cpu`, `disk`, `conns`, `machine`, `events`, `leftovers`), steps 1.x, 2.1, 2.4, 2.5, 3.2, 4.3 to 4.5, 5.2, 5.3, 6.1, 6.2, the RustFS console forward, the cost of `/api/state` (about 1 ms, `?fresh=1` about 35 ms) and a CPU cross-check against the pod's cgroup.
 - **Looked at in a headless Chrome screenshot (2026-12-02):** the Cluster tab: Reset button in the top bar, platform chips (ObjectStore, Laptop, Docker VM), disk badge, cpu and backends in the instance boxes, the writer text, the events section, the colored command view, the `what` line and the legends. One overlap was found and fixed (`2d2d107`).
@@ -299,9 +304,11 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 
 ## 16. Live graph layout, round 2
 
-**Kind and size.** Feature, M. Comments #32, #33, #34. Maturity: Not started.
+**Kind and size.** Feature, M. Maturity: Not started.
 
 **What.** (a) The Laptop and Docker VM chips move from the Platform strip to a footer bar of the page; the RustFS console button stays where it is (Stephen likes it). (b) The app-writer and the pooler are drawn as pods like the instances (name, state word, dot, one line of numbers), as in the modern demo. (c) The client side becomes one vertical stack: writer and/or reader, pooler, services rw, ro, r, then the pods.
+
+**Note (2026-12-03).** `42bbcb1` removed the Laptop and Docker VM chips from `main`, so part (a) has nothing to move there until the chips are put back; parts (b) and (c) are not affected.
 
 **Facts.** `machineChips`/`updateInfoChip` and `pill()` are in `app/static/live.js`; the data for (a) is `machine` in `/api/state` and does not change. The writer's arrow already follows the host it really connects to (through the pooler or straight to `-rw`); (c) moves every coordinate, so the render check scenarios "through the pooler" and "direct to -rw" are the test. There is no reader in the demo (verified), so the reader box exists only if idea 19 adds one.
 
@@ -311,7 +318,7 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 
 ## 17. The object store shows the backups; a restore shows its source
 
-**Kind and size.** Feature, M. Comments #35, #36. Maturity: Not started.
+**Kind and size.** Feature, M. Maturity: Not started.
 
 **What.** The S3 box lists its base backups (name, time, size when known) instead of only a status word, as in the modern demo. In a restore, the box and the arrow say that the data comes from the backups of `pg-main` in the same bucket, not from a store of the restore cluster. The same for the Klio tiers.
 
@@ -321,7 +328,7 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 
 ## 18. A small AI helper in the Bash console
 
-**Kind and size.** Feature, L. Comment #37. Maturity: Not started. **Needs Stephen's yes first (rule 3).**
+**Kind and size.** Feature, L. Maturity: Not started. **Needs Stephen's yes first (rule 3).**
 
 **What.** In the console, a way to ask "how do I see why the replica is lagging?" and get a command to run and a line of why, so the audience learns the inspection commands.
 
@@ -335,7 +342,7 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 
 ## 19. A "Workload" tab next to Kubernetes events
 
-**Kind and size.** Feature, M. Comment #38. Maturity: Not started.
+**Kind and size.** Feature, M. Maturity: Not started.
 
 **What.** Two tabs on the events card: "Kubernetes events" and "Workload". Workload keeps a short history of the app's counters, shows at the top the totals (retries, failures, time disconnected), and one row per logged event with the counters at that time.
 
@@ -347,7 +354,7 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 
 ## 20. Namespaces in the Live graph
 
-**Kind and size.** Feature, M to L. Comment #39. Maturity: Not started.
+**Kind and size.** Feature, M to L. Maturity: Not started.
 
 **What.** The namespace of the main PostgreSQL cluster (`demo`) is always drawn as a frame around its pods. Every other namespace is a small chip in the Platform frame, labelled with its name. Clicking the label opens that namespace as a frame on the diagram with its pods; each open frame has a minimize icon (back to a chip) and a hide icon (off the diagram, chip stays).
 
@@ -361,7 +368,7 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 
 ## 21. Expand gives the Live graph space, not a zoom
 
-**Kind and size.** Feature, M to L. Comment #40. Maturity: Not started.
+**Kind and size.** Feature, M to L. Maturity: Not started.
 
 **What.** (a) In the expanded view the nodes (pods, chips, services) keep the size they have in the small view, and the diagram gets room: it draws for the width it has, rows of pods wrap onto a second line, and the services, Platform chips and object store spread out so more nodes fit and read better. (b) A "pop out" button opens the graph in a separate browser window, for a second monitor.
 
@@ -377,7 +384,7 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 
 ## 22. Reset in parts: back to the start of a chosen tab
 
-**Kind and size.** Feature, M. Comment #41. Maturity: Not started.
+**Kind and size.** Feature, M. Maturity: Not started.
 
 **What.** A drop-down on the Reset button listing "Back to the start of: 01 Platform, 02 Cluster, 03 Backup, 04 Recovery, 05 Availability, 06 Upgrades, 07 Klio", next to today's "everything". It removes what the chosen tab and the tabs after it created, so a presenter can redo a tab without the 2 minutes (and the re-install of the operator, plugins and buckets) of a full reset.
 
@@ -385,11 +392,12 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 
 **How.** `reset.sh` takes one argument, the tab id, checked on the server against the fixed list of tab ids (the browser never sends text that reaches a shell; the argument is passed as one argv element, not interpolated), and runs the sections of the script that belong to that tab and the later ones. The script's sections are already in this order (workloads and clusters, Klio, operators and plugins, buckets); the work is to split them per tab and keep `CLAUDE.md`'s rule that a step that creates a new kind of object is added to `reset.sh`, now with the tab it belongs to. The dialog says what will be removed. The "something to reset" rule becomes per tab (`leftovers` in the state would need to say which tab owns each object).
 
-**Evaluated against other ideas.** It extends idea 9, which is built (`e37701a`), and uses the same files: not merged, 9 is done and this changes the script's structure. It also feeds idea 11 (the upgrade path) and the "run a tab again" wish of comment #10. Security: `/api/reset` stays POST with `X-Demo`; `security-review` for the new argument.
+**Evaluated against other ideas.** It extends idea 9, which is built, and uses the same files: not merged, 9 is done and this changes the script's structure. It also feeds idea 11 (the upgrade path) and the "run a tab again" wish of comment #10. Security: `/api/reset` stays POST with `X-Demo`; `security-review` for the new argument.
 
 **Decide.** Suffix only ("from tab N to the end") or also single tabs where safe (07); what 05 and 06 do; whether the drop-down also offers "reset the page marks only" (no cluster change).
 
 **How to check it.** `bash -n app/reset.sh`, `python3 app/check.py` (a check that every tab id is in the reset list, and that no step creates an object kind missing from the list, built from the step commands), and a live run per entry on the demo cluster: reset from 07, then from 04, then from 02, each time `kubectl get` the objects of the later tabs and see them gone and the earlier ones still there.
+
 
 ---
 

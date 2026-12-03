@@ -69,11 +69,15 @@ Done on 2026-12-03: `.gitignore` now ignores only `CLAUDE.local.md` and `CLAUDE.
 - **Practical rule:** record an ambiguous answer as open until it is confirmed, and read back any request that changes what a prompt may do to `main`.
 - **Cost of the day:** about 5.2 USD and 68 API calls for about 20 messages, no code.
 
+## What happened on `main`
+
+`origin/main` contains the run's commits up to `7ba1a07` (same hashes, straight line) plus `42bbcb1` by Ton Machielsen. That commit removed the CPU, backends, machine chips and disk badge (the "numbers" part of ideas 7 and 13), and added floating consoles, known logins, a "Deploy the full platform" button and a faster step 6.2. Ideas 14 to 22 and the experiment documents are not on `main`; only the general ideas were added there, in `Ideas for improvement.md`. Details in section 12 of the report.
+
 ## Conclusion
 
 1. **Free running works for well-bounded work.** With a ranked list, rules in the repo and a check suite, 12 of 13 ideas were built (9 fully) in 40 minutes for about a sixth of the budget, and the checks were green at the end.
 2. **It cannot replace looking.** The parts that needed a person are exactly the unproven ones, and the experiment left them unproven.
-3. **The result is a better base, not a finished product.** The feedback after the run refines it (layout, placement, labels) and does not reject it. That is the outcome a good first pass should have.
+3. **The result is a better base, not a finished product, and a reviewer already trimmed it.** Within a day `main` received the run's commits and one more commit (Ton Machielsen, `42bbcb1`) that removed the CPU, backends, machine chips and disk badge and replaced the run's step 6.2 progress loop by a fix of the cause (section 12 of the report). The feedback after the run refines it (layout, placement, labels) and does not reject it. That is the outcome a good first pass should have.
 4. **Trust the logs, not the self-report.** Cost, confidence and "verified" claims must come from the git history, the session logs and the checks.
 5. **On the end goal: iteration is cheap on the machine side and not yet cheap on the person side.** An idea goes in with one message and a minute; a list of 13 is built in under an hour. The remaining cost is checking in a browser and taking decisions, and nothing in this run reduced it. The next step to test is a cheaper way for the person to check (for example, a browser check run by Claude, or a short list of "look at this" items per idea) and a control run on the slow path.
 6. **Mistakes in instructions, not in code, were the risk on the second day.** Marking decisions as assumptions made them cheap to withdraw; confirming ambiguous answers before recording them would make them free.

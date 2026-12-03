@@ -15,7 +15,7 @@
 
 - A docked bottom drawer for the consoles: needs the page layout to reserve space and a drag handle.
 - Hiding the Reset button on a fresh platform: a disabled button with a reason teaches that it exists.
-- A piecewise Delete menu like the modern demo: a different feature (noted in `Ideas for improvement.md`, idea 9).
+- A piecewise Delete menu like the modern demo: a different feature (noted in `Branch ideas.md`, idea 9).
 
 ## Line items (all built, one commit)
 

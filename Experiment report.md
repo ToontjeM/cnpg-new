@@ -115,7 +115,7 @@ Of 13 ideas: 9 implemented (1, 2, 3, 4, 5, 8, 9, 10, 12), 3 implemented in part 
 
 ## 7. Where to look
 
-- The ideas and their status: `Ideas for improvement.md` (section "Status after the /get-lucky run")
+- The ideas and their status: `Branch ideas.md` (section "Status after the /get-lucky run")
 - One plan per built idea: `plans/<Idea_name>/README.md`
 - The build order that was used: `Implementation plan.md`
 - Stephen's comments and the findings: `COMMENTS.md`
@@ -127,7 +127,7 @@ Of 13 ideas: 9 implemented (1, 2, 3, 4, 5, 8, 9, 10, 12), 3 implemented in part 
 | | At the start of `/get-lucky` | Now | Change |
 | :-- | :-- | :-- | :-- |
 | Comments (`COMMENTS.md`) | 31 (#1 to #31) | 41 (#1 to #41) | +10 |
-| Ideas (`Ideas for improvement.md`) | 13 | 22 | +9 (one, idea 15, is merged into idea 6, so 8 separate new pieces of work) |
+| Ideas (`Branch ideas.md`) | 13 | 22 | +9 (one, idea 15, is merged into idea 6, so 8 separate new pieces of work) |
 | Model used by the run | | `claude-sonnet-5-5` on every one of the 194 API calls (main session, review agents, the earlier terminal run); no Opus, no Haiku | |
 | Time of the run | | About 40 minutes | |
 | Cost of the run | | About 23 USD (approximate, see section 5) of the 150 USD budget | |
@@ -181,7 +181,7 @@ Of 13 ideas: 9 implemented (1, 2, 3, 4, 5, 8, 9, 10, 12), 3 implemented in part 
 | What works | 16 commits, one idea (or part of one) each, in the order of the build plan. 11 of 16 have a body with Decision, Confidence, what Ran and what was NOT run. The "NOT run" line is the most useful part: it says what the commit does not prove. All 16 carry the `Co-Authored-By` trailer. |
 | Subjects are long | Only 1 of 16 is 72 characters or less; the longest is 146. Most GitHub list views cut long subjects. |
 | Ideas are bundled | 6 of 16 commits cover two or three ideas ("Ideas 2, 7 (part) and 13 (phase 1)"). One idea cannot be found with one `git log` query. |
-| The link idea to commit is hand-written | The hash column in `Ideas for improvement.md` and the plan folders were typed by Claude. They stay true only while no one rebases or squashes. |
+| The link idea to commit is hand-written | The hash column in `Branch ideas.md` and the plan folders were typed by Claude. They stay true only while no one rebases or squashes. |
 | Free text, not queryable | "Decision: implement as planned. Confidence: high" cannot be listed with a command. |
 | Nothing on GitHub says it | There is no pull request, no issue per idea, no release note for the run. On GitHub the run is "19 commits ahead of `main`". I could not check for issues: `gh` is not installed. |
 | A small hazard | One commit message writes `#7 #10 #12 ...` for comment numbers. GitHub turns `#7` into a link to issue or pull request 7. The same clash will hit idea and comment numbers in any new message. |
@@ -239,3 +239,23 @@ The day after the run was spent capturing ideas, measuring, writing the reports,
 - **The risk moved from the code to the instructions.** On the build run the risks were untested features. On this day they were ambiguous instructions: "accept", "q1. b". Both were caught by Stephen, not by a check.
 - **The record in Git is now a design question, not a habit.** The run left a good trail inside commit bodies, but not one a person or GitHub can query. Section 10 lists what to change, and the tracked `CLAUDE.md` is the first step.
 - **The backlog is still 22 ideas, none of the nine new ones built.** The next experiment on cost per idea is building 16, 20 and 21 together.
+
+## 12. What happened on `main` (found 2026-12-03, after section 11 was written)
+
+While moving the general ideas to `main`, `git fetch` showed that `origin/main` had moved: it was 20 commits ahead of the local `main`.
+
+| Fact | Detail |
+| :-- | :-- |
+| The run reached `main` | `origin/main` contains the run's commits up to `7ba1a07`, in a straight line, with the same hashes. So the hashes cited in the plans and the ideas file are valid on `main`, and the "use a merge commit so the hashes stay valid" advice of section 10 turned out to be unnecessary for a fast-forward. Who pushed them was not checked. |
+| One more commit on top | `42bbcb1`, author Ton Machielsen, 2026-12-03 11:58, "Polish Stephen's improvements" (it also carries the `Co-Authored-By: Claude Sonnet 5.5` trailer). |
+| What it removed | The CPU and backends numbers, the Laptop and Docker VM chips and the disk badge, and the code and checks that fed them (ideas 7 and 13, phases 1 and 2). |
+| What it added or fixed | Floating, movable consoles (the shell starts the user's own shell), known database logins shown on the Intro page, a "Deploy the full platform" button on the Platform tab, a `watch` option so step 2.2 refreshes until the cluster is stable, two-line event rows, an up-front `age` check with the reason, and a fix of step 6.2 (no echo loop, `smartShutdownTimeout 5`, pod stop from 182 s to 7 s with a client connected). |
+| Not on `main` | Everything after `7ba1a07`: ideas 14 to 22, comments 32 to 41, the two experiment documents, the tracked `CLAUDE.md` files. Only the general ideas were added to `main`, in `Ideas for improvement.md` (`607df7e`, local, not pushed). |
+
+**What this adds to the evaluation of the final product.**
+
+- **Part of the run's output was cut within a day.** The numbers about the machine and the instances (idea 7 machine stats, idea 13 phases 1 and 2) were removed by a human reviewer, with the message "trimmed stats". The reason is not stated. So "the Live graph shows more" holds for the run's branch, not for `main`.
+- **The reviewers disagree, or the later one wins.** Stephen's comment #32 asked to move the Laptop and VM chips to a footer; the commit on `main` removed them. Idea 16 on `main` now carries a note that part (a) has nothing to move.
+- **The run's step 6.2 progress loop was replaced** by a change that removes the cause of the wait (the shutdown timeout) instead of printing progress during it. That is a better fix than the run's, and it came from the person who looked at the step.
+- **Effort of the review.** One commit by one person, time not known. The run's 12 ideas were built in 40 minutes; the review cut part of them and fixed one step. That is the "checking and deciding" cost of section 9, now with a first example.
+- **Not known:** which of the run's other features survived untouched in use; only the commit message was read, not the diff in full.
