@@ -23,8 +23,9 @@ Written on the branch that was active when it was made (`Stephen_test`), as `CLA
 | 15 | The step's `kubectl apply` runs a YAML file, and an editor under the command box shows and edits that file | Feature | merged into 6 (the editor stage) | Stephen, 2026-12-03 | see 6 | Merged into 6 |
 | 16 | Live graph layout, round 2: machine chips in a page footer; app-writer and pooler as pods; one vertical stack (clients, pooler, services rw, ro, r) | Feature | M | #32 #33 #34 | No | Not started |
 | 17 | The object store shows the backups, and a restore shows that it reads the backups of `pg-main` from the same bucket | Feature | M | #35 #36 | No | Not started |
-| 18 | A small AI helper in the Bash console that suggests commands to inspect the cluster | Feature | L | #37 | Yes (new dependency, remote service, cost) | Not started |
+| 18 | A small AI helper in the Bash console that suggests commands to inspect the cluster | Feature | L | #37 | Decided 2026-12-03: API key (written reason and yes still needed for rule 3 at plan time) | Not started |
 | 19 | A "Workload" tab next to Kubernetes events: log of the writer and reader, with totals of retries, failures and time disconnected | Feature | M | #38 | Yes (retry in the writer, a reader pod) | Not started |
+| 20 | Namespaces in the Live graph: the main cluster's namespace always framed, the others as small chips in the Platform frame that open on click, with minimize and hide icons | Feature | M to L | #39 | Yes | Not started |
 
 ## Status after the `/get-lucky` run (2026-12-02, branch `stephen_get_lucky`)
 
@@ -322,6 +323,8 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 
 **What.** In the console, a way to ask "how do I see why the replica is lagging?" and get a command to run and a line of why, so the audience learns the inspection commands.
 
+**Decided (2026-12-03).** Stephen answered "q1. b", read as option (2), the API key. Assumption to confirm: the question listed the options as 1, 2, 3 and Part 4 item 11 of `COMMENTS.md` as CLI, API key, leave it out. **The key must not go in `config.env`:** that file is tracked in git, and the rule "never read `state/kubeconfig` or `keys/`" shows that secrets stay out of the repo. Read it from the environment variable `ANTHROPIC_API_KEY` of the shell that starts the UI (`app/start.sh` passes it through), and say so in README.md; the helper is off, with a visible reason, when the variable is missing. Still to settle in the plan: the model (Haiku-class is enough for command hints), a cap on the question and answer size, and rule 3's written reason.
+
 **Options.** (1) Call the local `claude` CLI from the server in print mode: uses the account already connected, no key in the repo, no Python dependency, optional (this laptop has it at `~/.local/bin/claude`; README.md does not list it). (2) An API key in `config.env` and a `urllib` call to the Anthropic API: standard library only, but a secret and a cost. (3) An embedded local model: rejected, too large for this repo. Recommendation to discuss: option 1, shown only when the CLI is found.
 
 **Cautions.** The helper only suggests; it never runs a command and gets no tools. Cluster output leaves the laptop when it is sent: the UI says so. The CLI flags are read from the docs in the plan, not assumed. `security-review` before the route is added to `class H`.
@@ -339,6 +342,20 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 **Evaluated against other ideas.** Built on idea 8 (counters) and #22; it needs the reader from idea 16 if a reader is wanted. Not merged: a new tab and a new list in the state.
 
 **Decide.** A real retry in the writer (changes the meaning of "failed") or log failures only; a reader pod (a new step) or the writer alone.
+
+## 20. Namespaces in the Live graph
+
+**Kind and size.** Feature, M to L. Comment #39. Maturity: Not started.
+
+**What.** The namespace of the main PostgreSQL cluster (`demo`) is always drawn as a frame around its pods. Every other namespace is a small chip in the Platform frame, labelled with its name. Clicking the label opens that namespace as a frame on the diagram with its pods; each open frame has a minimize icon (back to a chip) and a hide icon (off the diagram, chip stays).
+
+**Facts.** Pods carry `ns` in the state already; the graph groups by cluster, not namespace. Namespaces in use: `demo`, `klio`, `default` (RustFS) and the operator's. The server reads only `demo` and `klio` for events, secrets and services, and the graph draws only operator, S3 and Klio pods outside the clusters, so `cert-manager` or `cnpg-system` pods are not in the state: opening them needs a new read and a decision about what to list (all pods, or only the demo's). Open and hidden state lives in the page session (like the minimized console), never in the server.
+
+**Evaluated against other ideas.** It rebuilds the same drawing code as idea 16 (vertical stack, pods), and the Platform chips of idea 7 become the "closed" form. Build 16 first; 20 then adds the frames around what 16 lays out. Not merged: different state (open and hidden namespaces) and a new read for more namespaces.
+
+**Decide.** Which namespaces become chips (only the four above, or every namespace with pods); whether a frame opened on the diagram pushes the cluster down or floats beside it; the icon shapes (minimize, hide).
+
+**How to check it.** A render check scenario per state: only `demo` open; `klio` opened from its chip; minimized back; hidden. The chip must survive a page reload as closed. Reload while a frame is open: it returns to closed.
 
 ---
 

@@ -6,7 +6,7 @@ Written for the developer of this repo. These are Stephen's comments from the fi
 
 **How to read it:**
 
-- Part 1 to 5 are the guide (about 5 minutes). The detail is in the appendix, one section per comment, numbered `#1` to `#38` (the numbers are used everywhere, so they stay stable).
+- Part 1 to 5 are the guide (about 5 minutes). The detail is in the appendix, one section per comment, numbered `#1` to `#39` (the numbers are used everywhere, so they stay stable).
 - **verified** means read in the code or run on this machine on 2026-12-02. **not verified** means a reading of the code or a guess, and says so.
 - Effort labels (S, M, L) are my estimates, not measured. S is under an hour, M is a few hours, L is a day or more.
 - When a comment is resolved: delete its detail section and its row in the tables, and say so in the commit message (rule from `CLAUDE.md`).
@@ -18,7 +18,7 @@ Written for the developer of this repo. These are Stephen's comments from the fi
 | 3 | The improvements suggested, with effort and a recommended order |
 | 4 | Decisions needed from Stephen |
 | 5 | Remarks on the other repos and folders |
-| Appendix | The full detail of every comment, #1 to #38 |
+| Appendix | The full detail of every comment, #1 to #39 |
 
 ---
 
@@ -138,6 +138,7 @@ Grouped by area. "Needs decision" points to Part 4.
 | #36 | In a restore, the arrow runs from the restore cluster's own S3 cylinder to the recovery pod (`live.js` 235-241). It looks as if the new cluster has its own store. It should show that the data comes from the backups of `pg-main`, in the same bucket | S to M | Label the store with the source cluster and bucket, and draw the arrow from the source's backups | No |
 | #37 | Stephen wants a small AI helper that answers questions about the commands to inspect the cluster, usable in the Bash console, either through an existing account that is connected or embedded | L | Needs his decision: a new dependency, remote service, cost and privacy (rule 3) | Yes |
 | #38 | Stephen wants a tab next to "Kubernetes events" with the log of the app writer and reader, with KPIs (retried and failed transaction counts from the last logged event) and, at the top, the total retries, failures and time disconnected | M | The writer already prints `ok failed down gap max` (idea 8); retries and the reader do not exist yet | Yes |
+| #39 | The Live graph does not show namespaces. Pods of the PostgreSQL clusters (`demo`), the Klio server (`klio`), RustFS (`default`) and the operator sit in one picture. Stephen wants the namespace of the main cluster always drawn as a frame around its pods, the other namespaces as small boxes in the Platform frame, opened onto the diagram by a click on the label, with an icon to minimize back or hide | M to L | Build with idea 16 (same layout code) | Yes (see idea 20) |
 | #25 | Step 6.2 waits silently for up to 15 minutes, and the primary being offline blanks the probe numbers | S | Print the cluster phase and the upgrade job every 10 s in the step output; time a real run and say it in the note | No |
 
 ### C. Step cards and authoring
@@ -190,7 +191,7 @@ Dependencies to respect: #30 needs #4; #5 needs #6; #15, #17 and #18 overlap (Gr
 8. **#5** Reset position: top left, with a stronger confirm?
 9. **#29** Arrow colors: legend only, or different line styles for Barman and Klio?
 10. **#23/#24** Move to 17 then 18? And **which folder is the original `../cnpg` demo** (Part 5)?
-11. **#37** The AI helper in the console: the local `claude` CLI (no key in the repo, optional), an API key, or leave it out?
+11. **#37** The AI helper in the console: **decided 2026-12-03, option b (an API key)**, read from Stephen's answer "q1. b"; if he meant the local `claude` CLI, change it. The key must not go in the tracked `config.env`: see idea 18.
 12. **#38** The workload log tab: add a real retry to the writer and a reader pod, or log failures only?
 
 ---
@@ -799,7 +800,9 @@ Extends comment 4 (which proposes splitting the heredoc out and joining it again
 
 **Facts:** the console is a real PTY shell served by `/api/term/*` in `app/server.py`. `claude` (Claude Code CLI) is installed on this machine at `~/.local/bin/claude`; that is a fact about this laptop, not something README.md lists as a prerequisite.
 
-**Options (not decided):**
+**Decision (2026-12-03):** Stephen answered "q1. b", read as option 2 (an API key). Assumption to confirm: the question had no letters, the options in Part 4 item 11 were listed CLI, API key, leave it out.
+
+**Options:**
 
 1. **The local `claude` CLI**, called by the server in print mode: uses the account already connected, no key stored in the repo, no new Python dependency; works only when the CLI is installed and logged in, so it must be optional.
 2. **An API key** in `config.env` and a call to the Anthropic API with `urllib` (still standard library only): works without the CLI, but stores a secret, costs money per question and needs a decision on which model.
@@ -814,3 +817,15 @@ Extends comment 4 (which proposes splitting the heredoc out and joining it again
 **Today:** the Kubernetes events card sits under the graph (`drawEvents` in `live.js`). The writer prints a counters line `HH:MM:SS <result> ok=N failed=N down=S gap=S max=S` that `app/writer.py` parses; the server keeps only the last sample (`WRITER`), not a history. The writer has no retry (a failed write is counted, not repeated) and there is no reader (verified).
 
 **Proposal:** two tabs on that card: "Kubernetes events" and "Workload". The Workload tab keeps a short history of samples (a bounded list in the server), shows at the top the totals (failed, retried, time disconnected) and below one row per logged event with the counters at that time. "Retries" and the reader need new steps; without them the tab shows failed and down time only. Related: idea 8 (built) and #22.
+
+## 39. Show the namespaces: the main cluster's always, the others as small boxes that open on click (2026-12-03)
+
+**Stephen:** "in the diagram the pods should be displayed in their namespace. Have the namespace with the main postgres cluster always displayed. But the other namespaces in the platform box as small boxes as up now. By clicking on the label it gets displayed on the diagram with the pods in it. Have an icon to minimize in the platform frame or hide from the main diagram."
+
+**Facts (read in `app/server.py` and `app/static/live.js`):**
+
+- The demo uses `demo` (the PostgreSQL clusters, `app-writer`, the pooler), `klio` (the Klio server, on the reserved node), `default` (RustFS), plus the operator's namespace and cert-manager (`config.env` `NS_DEMO`, `NS_KLIO`, `NS_INFRA`).
+- Every pod in the state carries `ns` (`pods.append({"ns": ns, ...})`), so the data is there. The graph draws pods by cluster, never by namespace; the Platform strip shows the operator, S3 and Klio pods as chips with no namespace label.
+- `server.py` reads only `demo` and `klio` for events, secrets, services and the writer log, and filters pods by kind. A namespace such as `cert-manager` or `cnpg-system` would need new reads.
+
+**Proposal:** a frame labelled `demo` around the main cluster's pods, always drawn. Every other namespace is a small chip in the Platform frame carrying its label (`klio`, `default`, ...). A click on the label opens it as a frame on the diagram with its pods; each opened frame has a minimize icon (back to a chip) and a hide icon (gone from the diagram, chip stays). The open and closed state belongs to the page session, not to the server.
