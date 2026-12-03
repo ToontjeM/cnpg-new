@@ -26,6 +26,7 @@ Written on the branch that was active when it was made (`Stephen_test`), as `CLA
 | 18 | A small AI helper in the Bash console that suggests commands to inspect the cluster | Feature | L | #37 | Decided 2026-12-03: API key (written reason and yes still needed for rule 3 at plan time) | Not started |
 | 19 | A "Workload" tab next to Kubernetes events: log of the writer and reader, with totals of retries, failures and time disconnected | Feature | M | #38 | Yes (retry in the writer, a reader pod) | Not started |
 | 20 | Namespaces in the Live graph: the main cluster's namespace always framed, the others as small chips in the Platform frame that open on click, with minimize and hide icons | Feature | M to L | #39 | Yes | Not started |
+| 21 | Expand gives the Live graph space instead of zooming it: nodes keep their size, the layout rearranges for the width, optional pop-out window | Feature | M to L | #40 | Yes | Not started |
 
 ## Status after the `/get-lucky` run (2026-12-02, branch `stephen_get_lucky`)
 
@@ -356,6 +357,22 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 **Decide.** Which namespaces become chips (only the four above, or every namespace with pods); whether a frame opened on the diagram pushes the cluster down or floats beside it; the icon shapes (minimize, hide).
 
 **How to check it.** A render check scenario per state: only `demo` open; `klio` opened from its chip; minimized back; hidden. The chip must survive a page reload as closed. Reload while a frame is open: it returns to closed.
+
+## 21. Expand gives the Live graph space, not a zoom
+
+**Kind and size.** Feature, M to L. Comment #40. Maturity: Not started.
+
+**What.** (a) In the expanded view the nodes (pods, chips, services) keep the size they have in the small view, and the diagram gets room: it draws for the width it has, rows of pods wrap onto a second line, and the services, Platform chips and object store spread out so more nodes fit and read better. (b) A "pop out" button opens the graph in a separate browser window, for a second monitor.
+
+**Facts.** Today Expand only toggles the class `full` (`toggleFull` in `app/static/live.js`): a fixed overlay with the same SVG, 760 units wide (`W = 760`), scaled up to at most 1100 px. The layout constants are fixed: one pod row of `cw = 540` units and pods at most 170 wide, so more instances make narrower pods. One cluster band is `BAND = 372` high and the viewBox grows only by band.
+
+**How.** Make `W` a parameter of the draw function (from the container width, with the small view keeping 760), so the same code draws both sizes; pod width and font sizes stay constant and the row wraps (new rows add height to the band). The render check already runs the draw function with a stub DOM: add a scenario per width (760, 1400) with 3 and 6 instances and check that no pod overlaps another and that pod width is the same in both. For the pop-out: `window.open("/?view=live")` from a click (popup blockers need a user click), a page that loads the same scripts and shows only the Live panel; it polls `/api/state` itself (about 1 ms per call, measured earlier), uses the existing refresh-ticket logic, and `_ok_host`, `X-Demo` and the 127.0.0.1 bind are unchanged because it is the same origin.
+
+**Evaluated against other ideas.** It rewrites the same coordinates as idea 16 (vertical stack, pods as boxes) and idea 20 (namespace frames). Build 16 first, then 20 and 21 together, or 21 right after 16: the width parameter is easier to add before 20 adds frames. Not merged: a different change (responsive width, a second page) with its own risks.
+
+**Decide.** Wrap rows or scroll sideways when a row is too wide; whether the pop-out window and the main page both show the "Reset" and other controls (suggest: the graph only); whether Expand stays an overlay or becomes a docked panel.
+
+**How to check it.** The render check scenarios above, then a look in a browser at 760, 1100 and 1800 px wide with a scale-out to 4 instances (step 2.6), because the render check does not draw pixels.
 
 ---
 

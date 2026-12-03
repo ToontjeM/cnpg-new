@@ -6,7 +6,7 @@ Written for the developer of this repo. These are Stephen's comments from the fi
 
 **How to read it:**
 
-- Part 1 to 5 are the guide (about 5 minutes). The detail is in the appendix, one section per comment, numbered `#1` to `#39` (the numbers are used everywhere, so they stay stable).
+- Part 1 to 5 are the guide (about 5 minutes). The detail is in the appendix, one section per comment, numbered `#1` to `#40` (the numbers are used everywhere, so they stay stable).
 - **verified** means read in the code or run on this machine on 2026-12-02. **not verified** means a reading of the code or a guess, and says so.
 - Effort labels (S, M, L) are my estimates, not measured. S is under an hour, M is a few hours, L is a day or more.
 - When a comment is resolved: delete its detail section and its row in the tables, and say so in the commit message (rule from `CLAUDE.md`).
@@ -18,7 +18,7 @@ Written for the developer of this repo. These are Stephen's comments from the fi
 | 3 | The improvements suggested, with effort and a recommended order |
 | 4 | Decisions needed from Stephen |
 | 5 | Remarks on the other repos and folders |
-| Appendix | The full detail of every comment, #1 to #39 |
+| Appendix | The full detail of every comment, #1 to #40 |
 
 ---
 
@@ -139,6 +139,7 @@ Grouped by area. "Needs decision" points to Part 4.
 | #37 | Stephen wants a small AI helper that answers questions about the commands to inspect the cluster, usable in the Bash console, either through an existing account that is connected or embedded | L | Needs his decision: a new dependency, remote service, cost and privacy (rule 3) | Yes |
 | #38 | Stephen wants a tab next to "Kubernetes events" with the log of the app writer and reader, with KPIs (retried and failed transaction counts from the last logged event) and, at the top, the total retries, failures and time disconnected | M | The writer already prints `ok failed down gap max` (idea 8); retries and the reader do not exist yet | Yes |
 | #39 | The Live graph does not show namespaces. Pods of the PostgreSQL clusters (`demo`), the Klio server (`klio`), RustFS (`default`) and the operator sit in one picture. Stephen wants the namespace of the main cluster always drawn as a frame around its pods, the other namespaces as small boxes in the Platform frame, opened onto the diagram by a click on the label, with an icon to minimize back or hide | M to L | Build with idea 16 (same layout code) | Yes (see idea 20) |
+| #40 | Expand only zooms the Live graph: the drawing stays 760 units wide and is scaled up (max 1100 px). Stephen wants the nodes to keep their size, the diagram to gain space for more nodes and to rearrange, and the option to open it in a separate window | M to L | Draw the graph for the width it has; build with ideas 16 and 20 (same layout code) | Yes (see idea 21) |
 | #25 | Step 6.2 waits silently for up to 15 minutes, and the primary being offline blanks the probe numbers | S | Print the cluster phase and the upgrade job every 10 s in the step output; time a real run and say it in the note | No |
 
 ### C. Step cards and authoring
@@ -829,3 +830,15 @@ Extends comment 4 (which proposes splitting the heredoc out and joining it again
 - `server.py` reads only `demo` and `klio` for events, secrets, services and the writer log, and filters pods by kind. A namespace such as `cert-manager` or `cnpg-system` would need new reads.
 
 **Proposal:** a frame labelled `demo` around the main cluster's pods, always drawn. Every other namespace is a small chip in the Platform frame carrying its label (`klio`, `default`, ...). A click on the label opens it as a frame on the diagram with its pods; each opened frame has a minimize icon (back to a chip) and a hide icon (gone from the diagram, chip stays). The open and closed state belongs to the page session, not to the server.
+
+## 40. Expanding the Live diagram should give it space, not just zoom it (2026-12-03)
+
+**Stephen:** "when the live diagram expands it just zooms the diagram. The nodes should stay the same size but the diagram should gain more space to display more nodes and rearrange to be more readable. The expanded diagram could open on a separate window."
+
+**Facts (read in `app/static/live.js` and `app/static/app.css`):**
+
+- The Expand button (`toggleFull`, `live.js` line 57) only adds the class `full` to the panel: `.live.full` is a fixed overlay (`inset: 4vh 3vw`) and `.live.full svg.graph` allows 1100 px instead of the panel's width.
+- The drawing itself does not change: the SVG has a fixed width `W = 760` (`live.js` line 6) and one cluster band is `BAND = 372` units high. The browser scales the same drawing up, which is the "zoom" Stephen sees.
+- The pods of a cluster share one row of `cw = 540` units, each at most 170 wide (`pw = Math.min(170, ...)`, line 150), so more instances make each pod narrower instead of adding room. Only the `.nodes` strip gets a 4-column grid when expanded.
+
+**Proposal:** the graph is drawn for the width it is given: `W` comes from the container (the expanded panel or the window), pod boxes keep their size, a row wraps to a second line when the pods no longer fit, and the services, Platform chips and the object store move to use the free space. Optionally a "pop out" button opens the same graph in a separate browser window (a second page of the same app that shows only the Live panel and polls `/api/state` by itself), for a second monitor.
