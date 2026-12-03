@@ -27,6 +27,7 @@ Written on the branch that was active when it was made (`Stephen_test`), as `CLA
 | 19 | A "Workload" tab next to Kubernetes events: log of the writer and reader, with totals of retries, failures and time disconnected | Feature | M | #38 | Yes (retry in the writer, a reader pod) | Not started |
 | 20 | Namespaces in the Live graph: the main cluster's namespace always framed, the others as small chips in the Platform frame that open on click, with minimize and hide icons | Feature | M to L | #39 | Yes | Not started |
 | 21 | Expand gives the Live graph space instead of zooming it: nodes keep their size, the layout rearranges for the width, optional pop-out window | Feature | M to L | #40 | Yes | Not started |
+| 22 | Reset in parts: a drop-down on Reset to go back to the start of a chosen tab (01 Platform ... 07 Klio) | Feature | M | #41 | Yes | Not started |
 
 ## Status after the `/get-lucky` run (2026-12-02, branch `stephen_get_lucky`)
 
@@ -373,6 +374,22 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 **Decide.** Wrap rows or scroll sideways when a row is too wide; whether the pop-out window and the main page both show the "Reset" and other controls (suggest: the graph only); whether Expand stays an overlay or becomes a docked panel.
 
 **How to check it.** The render check scenarios above, then a look in a browser at 760, 1100 and 1800 px wide with a scale-out to 4 instances (step 2.6), because the render check does not draw pixels.
+
+## 22. Reset in parts: back to the start of a chosen tab
+
+**Kind and size.** Feature, M. Comment #41. Maturity: Not started.
+
+**What.** A drop-down on the Reset button listing "Back to the start of: 01 Platform, 02 Cluster, 03 Backup, 04 Recovery, 05 Availability, 06 Upgrades, 07 Klio", next to today's "everything". It removes what the chosen tab and the tabs after it created, so a presenter can redo a tab without the 2 minutes (and the re-install of the operator, plugins and buckets) of a full reset.
+
+**Facts.** `app/reset.sh` is one linear script and `/api/reset` runs it with no argument (`server.py` line 819). The Reset button, its dialog and its "only when there is something to reset" rule are idea 9 (`markReset`, `confirmReset`, `resetDemo` in `app/static/app.js`). Tabs depend on each other, so only a suffix is safe: removing the operator (01) while a cluster (02) exists leaves an unmanaged cluster. Tabs 05 and 06 change the running cluster instead of creating objects, so they cannot be undone by deleting; their entries reset to the start of 02, or are left out. **Not verified:** the exact objects of each tab (the plan builds that table from the step commands); whether 07 (Klio) depends on 02 to 06 (it looks independent, so "reset 07 only" may be offered).
+
+**How.** `reset.sh` takes one argument, the tab id, checked on the server against the fixed list of tab ids (the browser never sends text that reaches a shell; the argument is passed as one argv element, not interpolated), and runs the sections of the script that belong to that tab and the later ones. The script's sections are already in this order (workloads and clusters, Klio, operators and plugins, buckets); the work is to split them per tab and keep `CLAUDE.md`'s rule that a step that creates a new kind of object is added to `reset.sh`, now with the tab it belongs to. The dialog says what will be removed. The "something to reset" rule becomes per tab (`leftovers` in the state would need to say which tab owns each object).
+
+**Evaluated against other ideas.** It extends idea 9, which is built (`e37701a`), and uses the same files: not merged, 9 is done and this changes the script's structure. It also feeds idea 11 (the upgrade path) and the "run a tab again" wish of comment #10. Security: `/api/reset` stays POST with `X-Demo`; `security-review` for the new argument.
+
+**Decide.** Suffix only ("from tab N to the end") or also single tabs where safe (07); what 05 and 06 do; whether the drop-down also offers "reset the page marks only" (no cluster change).
+
+**How to check it.** `bash -n app/reset.sh`, `python3 app/check.py` (a check that every tab id is in the reset list, and that no step creates an object kind missing from the list, built from the step commands), and a live run per entry on the demo cluster: reset from 07, then from 04, then from 02, each time `kubectl get` the objects of the later tabs and see them gone and the earlier ones still there.
 
 ---
 

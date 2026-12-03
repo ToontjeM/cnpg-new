@@ -6,7 +6,7 @@ Written for the developer of this repo. These are Stephen's comments from the fi
 
 **How to read it:**
 
-- Part 1 to 5 are the guide (about 5 minutes). The detail is in the appendix, one section per comment, numbered `#1` to `#40` (the numbers are used everywhere, so they stay stable).
+- Part 1 to 5 are the guide (about 5 minutes). The detail is in the appendix, one section per comment, numbered `#1` to `#41` (the numbers are used everywhere, so they stay stable).
 - **verified** means read in the code or run on this machine on 2026-12-02. **not verified** means a reading of the code or a guess, and says so.
 - Effort labels (S, M, L) are my estimates, not measured. S is under an hour, M is a few hours, L is a day or more.
 - When a comment is resolved: delete its detail section and its row in the tables, and say so in the commit message (rule from `CLAUDE.md`).
@@ -18,7 +18,7 @@ Written for the developer of this repo. These are Stephen's comments from the fi
 | 3 | The improvements suggested, with effort and a recommended order |
 | 4 | Decisions needed from Stephen |
 | 5 | Remarks on the other repos and folders |
-| Appendix | The full detail of every comment, #1 to #40 |
+| Appendix | The full detail of every comment, #1 to #41 |
 
 ---
 
@@ -140,6 +140,7 @@ Grouped by area. "Needs decision" points to Part 4.
 | #38 | Stephen wants a tab next to "Kubernetes events" with the log of the app writer and reader, with KPIs (retried and failed transaction counts from the last logged event) and, at the top, the total retries, failures and time disconnected | M | The writer already prints `ok failed down gap max` (idea 8); retries and the reader do not exist yet | Yes |
 | #39 | The Live graph does not show namespaces. Pods of the PostgreSQL clusters (`demo`), the Klio server (`klio`), RustFS (`default`) and the operator sit in one picture. Stephen wants the namespace of the main cluster always drawn as a frame around its pods, the other namespaces as small boxes in the Platform frame, opened onto the diagram by a click on the label, with an icon to minimize back or hide | M to L | Build with idea 16 (same layout code) | Yes (see idea 20) |
 | #40 | Expand only zooms the Live graph: the drawing stays 760 units wide and is scaled up (max 1100 px). Stephen wants the nodes to keep their size, the diagram to gain space for more nodes and to rearrange, and the option to open it in a separate window | M to L | Draw the graph for the width it has; build with ideas 16 and 20 (same layout code) | Yes (see idea 21) |
+| #41 | Reset the demo is all or nothing (`app/reset.sh`, about 2 minutes). Stephen wants a drop-down on it to reset several tabs, 01 Platform, 02 Cluster and so on | M | Reset back to the start of a chosen tab; build on idea 9 | Yes (see idea 22) |
 | #25 | Step 6.2 waits silently for up to 15 minutes, and the primary being offline blanks the probe numbers | S | Print the cluster phase and the upgrade job every 10 s in the step output; time a real run and say it in the note | No |
 
 ### C. Step cards and authoring
@@ -842,3 +843,16 @@ Extends comment 4 (which proposes splitting the heredoc out and joining it again
 - The pods of a cluster share one row of `cw = 540` units, each at most 170 wide (`pw = Math.min(170, ...)`, line 150), so more instances make each pod narrower instead of adding room. Only the `.nodes` strip gets a 4-column grid when expanded.
 
 **Proposal:** the graph is drawn for the width it is given: `W` comes from the container (the expanded panel or the window), pod boxes keep their size, a row wraps to a second line when the pods no longer fit, and the services, Platform chips and the object store move to use the free space. Optionally a "pop out" button opens the same graph in a separate browser window (a second page of the same app that shows only the Live panel and polls `/api/state` by itself), for a second monitor.
+
+## 41. A drop-down on Reset the demo to reset several tabs (2026-12-03)
+
+**Stephen:** "for the reset demo give a drop down menu to allow reset multi page 01-platform, 02-cluster, ...". (Written as "et demo"; read as "reset demo".)
+
+**Facts (read in `app/reset.sh`, `app/server.py`, `app/static/app.js`):**
+
+- The tabs are 01 Platform, 02 Cluster, 03 Backup, 04 Recovery, 05 Availability, 06 Upgrades, 07 Klio.
+- `/api/reset` takes no input and always runs `bash app/reset.sh` (`server.py` line 819). The script removes everything in one pass: workloads, clusters, backups, poolers, the Klio servers and volumes, the operators and plugins, the image catalog, and the S3 buckets; it keeps kind, images, cert-manager, RustFS, the Age key and the UI.
+- Tabs depend on each other (`NEEDS`, `REQS`): the operator from 01 must exist for any cluster, and the cluster from 02 for 03 and 04. Removing the operator with a cluster still there would leave a cluster nobody manages.
+- Tabs 05 and 06 do not create objects, they change the running cluster (pods killed, the image moved to a new major). **Not verified:** the full list of objects each tab creates; the plan needs that table, built from the steps' commands.
+
+**Proposal:** a small arrow on the Reset button that opens a list "Back to the start of: 01 Platform ... 07 Klio" (plus the current "everything"). Choosing a tab removes what that tab and the tabs after it created, so the page is where it was before the tab was run. A tab that changed things in place (05, 06) cannot be undone by deletion: its entry resets back to the start of 02, or is not offered.
