@@ -2,7 +2,7 @@
 
 A GUI-driven CloudNativePG demo on a local kind cluster. Every step shows the exact command, the user can edit it, and the server runs it. A Live cluster panel shows what Kubernetes does about each command. Running it: README.md. Authoring steps: `app/CLAUDE.md` (loads when you work under `app/`).
 
-The original script-driven demo is gone from `~/Code/` (there is no `../cnpg`); README.md keeps its script-to-tab mapping as history. Do not point a new reference at `../cnpg`.
+The original script-driven demo is no longer available (it is not in this repo and there is no sibling folder for it); README.md keeps its script-to-tab mapping as history. Do not point a new reference at a folder outside this repo.
 
 ## Rules
 
@@ -12,16 +12,16 @@ Every change keeps all six true. A change is done when its "Done when" cell hold
 | :-- | :-- | :-- | :-- |
 | 1 | One script provisions everything the demo needs: `00-provision.sh` | on a machine with the prerequisites it ends with the UI answering on :8090, with no manual step, and it is safe to re-run | `diagnosing-bugs` when it fails |
 | 2 | One script removes it: `99-deprovision.sh` | afterwards `kind get clusters` no longer lists `cnpg-demo`, `state/` is empty and nothing listens on :8090. `keys/` (Age key pair) and the Docker image cache are kept on purpose and the script says so | |
-| 3 | Dependencies stay minimal | the server imports the Python standard library only, the page has no framework, bundler, build step or CDN script (xterm is vendored in `app/static/vendor/`), the host needs only what README.md lists. A new dependency comes with a written reason and Stephen's yes | `research` (cite sources) |
+| 3 | Dependencies stay minimal | the server imports the Python standard library only, the page has no framework, bundler, build step or CDN script (xterm is vendored in `app/static/vendor/`), the host needs only what README.md lists. A new dependency comes with a written reason and the developer's yes | `research` (cite sources) |
 | 4 | Code is easy to read and change | a name, version or port lives in one place (Where to change what), a change touches the module that owns it, no copy of a value that another file already holds | `simplify` after each change, `codebase-design` for module boundaries |
-| 5 | The checks run and pass | `python3 app/check.py` and the syntax checks under Commands are green before every commit. A change to the step graph (ids, `NEEDS`, `REQS`) is proven by `check.py`; a change to a step's command is proven by running that step in the UI and saying so | `diagnosing-bugs` for a red check, `security-review` for anything that touches `_ok_host`, `/api/run`, the consoles or puts cluster data into markup |
-| 6 | Docs follow the change | README.md (tabs, files, ports, versions, troubleshooting) and the CLAUDE.md files state what is now true, in the same commit | `writing-for-agents` for CLAUDE.md files, `code-review` before a commit that touches `app/server.py` |
+| 5 | Tests run automatically | each behaviour change comes with a test that fails without it, and the whole pack is green (Commands) | `tdd`, `diagnosing-bugs` for a red test, `security-review` for anything that puts cluster data into markup |
+| 6 | Docs follow the change | README.md (running the demo), README_DEV.md (changing it), version.md and CLAUDE.md state what is now true, in the same commit; `app/tests/test_docs.py` is green | `writing-for-agents` for CLAUDE.md files, `code-review` before the commit |
 
 There is no unit-test suite yet. Do not write "tests pass" for a change that only ran `check.py`: say what ran and what did not (for example "step 5.3 not run against a live cluster").
 
 ## How a change reaches main
 
-`origin` is `github.com/ToontjeM/cnpg-new`; the history is direct commits on `main`. Keep that, one commit per change, with a message that says what changed and why. Do not push, force-push or open a PR unless Stephen asks. Docs-only commits are fine on `main`.
+`origin` is the GitHub remote of this repo; the history is direct commits on `main`. Keep that, one commit per change, with a message that says what changed and why. Do not push, force-push or open a PR unless the developer asks. Docs-only commits are fine on `main`.
 
 ## Two idea files: the branch's and main's
 
@@ -33,16 +33,16 @@ There is no unit-test suite yet. Do not write "tests pass" for a change that onl
 **Flow for every comment, suggestion or idea.**
 
 1. Write it in `Branch ideas.md` on the checked-out branch (`git branch --show-current`): a table row and a section, numbered, with a maturity level (definitions below). `COMMENTS.md` is no longer used for new items: it stays as the history of comments #1 to #41 and is not updated.
-2. Evaluate it against the goal written at the top of `Branch ideas.md`, and write the verdict in the row's "Scope" cell. **Branch:** it only makes sense for what this branch is testing (its process, its experiment, its reports). **General:** it would be worth doing on `main` regardless of the branch, for example a change to the demo, its setup or its docs. When in doubt, ask Stephen in one line.
-3. A general idea is also added to `Ideas for improvement.md` on `main`, and that commit is made on `main`: use a git worktree so the checked-out branch is not touched (`git worktree add <scratch dir> main`, edit and commit only `Ideas for improvement.md` there, then `git worktree remove`). The commit message says which idea was added and from which branch. Do not push `main` unless Stephen asks.
+2. Evaluate it against the goal written at the top of `Branch ideas.md`, and write the verdict in the row's "Scope" cell. **Branch:** it only makes sense for what this branch is testing (its process, its experiment, its reports). **General:** it would be worth doing on `main` regardless of the branch, for example a change to the demo, its setup or its docs. When in doubt, ask the developer in one line.
+3. A general idea is also added to `Ideas for improvement.md` on `main`, and that commit is made on `main`: use a git worktree so the checked-out branch is not touched (`git worktree add <scratch dir> main`, edit and commit only `Ideas for improvement.md` there, then `git worktree remove`). The commit message says which idea was added and from which branch. Do not push `main` unless the developer asks.
 4. Main's file keeps its own table (number, idea, kind, size, source, whether it needs a decision, plan maturity) and one section per idea. A new idea gets the next free number in that file; the branch row then says "main idea N". Name a commit hash there only when that commit is on `main`. Say in the idea when something on `main` changed what it assumes.
 5. A branch-only idea stays in `Branch ideas.md` only, numbered `B1`, `B2`.
 
-This replaces the earlier rule that ideas are written on the active branch only and never copied to `main`: Stephen asked for the main file on 2026-12-03.
+This replaces the earlier rule that ideas are written on the active branch only and never copied to `main`: the developer asked for the main file on 2026-12-03.
 
 ## From idea to plan
 
-1. Every comment, suggestion or idea from Stephen starts as a numbered row and section of `Branch ideas.md` (what it is, the sources, what it would cost, what is decided) with a maturity level. There is no separate comments file; see "Two idea files" below.
+1. Every comment, suggestion or idea from the developer starts as a numbered row and section of `Branch ideas.md` (what it is, the sources, what it would cost, what is decided) with a maturity level. There is no separate comments file; see "Two idea files" below.
 2. Plan an idea in a `/grill-me` session (the user types it; it runs the `grilling` skill): rounds of numbered questions, each with a recommended answer; the user decides, you look up the facts yourself.
 3. Save the result in `plans/<Idea_name>/`, named after the feature. Its `README.md` grades the plan's maturity (To be started, Started needs answers, Fully planned; definitions in `plans/README.md`). A feature ready to build also has one file per step: objective, context, out of scope, verification written first, line items that each end in a checkable "done when", overall success.
 4. When a grade changes, update the folder README, the `plans/README.md` index and the "Plan maturity" column of the ideas table together.
@@ -57,18 +57,18 @@ Every idea in `Branch ideas.md` has a plan in `plans/<Idea_name>/README.md` (one
 | Level | Meaning |
 | :-- | :-- |
 | Not started | A comment or a one-line idea. No findings, no plan folder |
-| Low | Findings and options are written, decisions are open with Stephen, or the plan folder holds only a stub. A draft work package in `Implementation plan.md` does not raise it |
-| Medium | The plan folder exists. The decisions are settled with Stephen (through the grilling or the research) and recorded with a date. Line items and verification are drafted, some points still open and listed |
-| High | Every line item has a binary "done when", the verification is written first, risks are listed, no decision is open, and Stephen has read the plan |
+| Low | Findings and options are written, decisions are open with the developer, or the plan folder holds only a stub. A draft work package in `Implementation plan.md` does not raise it |
+| Medium | The plan folder exists. The decisions are settled with the developer (through the grilling or the research) and recorded with a date. Line items and verification are drafted, some points still open and listed |
+| High | Every line item has a binary "done when", the verification is written first, risks are listed, no decision is open, and the developer has read the plan |
 
 **What to do at each level.**
 
-1. **Not started or Low:** run the `grilling` skill with Stephen on that idea, one idea at a time, until its open decisions are answered. Use the `research` skill first when a question can be answered from sources (cite them). Write the answers into the plan folder with the date. Do not implement.
+1. **Not started or Low:** run the `grilling` skill with the developer on that idea, one idea at a time, until its open decisions are answered. Use the `research` skill first when a question can be answered from sources (cite them). Write the answers into the plan folder with the date. Do not implement.
 2. **Medium:** close the open points, one question at a time, until the plan is High.
 3. **High:** the idea may be implemented, following the plan's line items, one commit per line item.
-4. **Implementing below High** only when Stephen asks for it explicitly (his words, in the conversation). Say in the plan and in the commit message that it was built at maturity X on his request, and which decisions were still open.
+4. **Implementing below High** only when the developer asks for it explicitly (their words, in the conversation). Say in the plan and in the commit message that it was built at maturity X on their request, and which decisions were still open.
 
-**When research or grilling ends, or Stephen asks to implement below High,** update the files in this order, in the same commit:
+**When research or grilling ends, or the developer asks to implement below High,** update the files in this order, in the same commit:
 
 1. The plan folder: decisions settled (with date), line items, verification, open points.
 2. `Implementation plan.md`: the work package of that idea. Replace the "defaults taken" it assumed by what was settled, and fix its line items and "done when".
