@@ -20,12 +20,12 @@ Read this before you write, plan, grade, merge or build an idea. A comment or a 
 
 ## Plans and maturity
 
-An idea's plan is `plans/<Idea_name>/README.md` (research notes beside it as `research.md`), created when work on the plan starts: an idea without a folder is "Not started". `Implementation plan.md` is the combined build order. The level sits in the "Plan maturity" column of the idea's table and on the first line of its plan (`**Maturity: Low.**`). Raise it when its definition is met, never to unblock work.
+An idea's plan is `plans/<Idea_name>/README.md` (research notes beside it as `research.md`), created when work on the plan starts: an idea without a folder is "Not started". The plan folder is the only place that holds an idea's plan. `Implementation plan.md` is an index (build order, dependencies, what packages share, one row per package linking to its plan folder) and holds no plan text. The level sits in the "Plan maturity" column of the idea's table and on the first line of its plan (`**Maturity: Low.**`). Raise it when its definition is met, never to unblock work.
 
 | Level | Meaning |
 | :-- | :-- |
 | Not started | A comment or a one-line idea. No findings, no plan folder |
-| Low | Findings and options are written, decisions are open with the developer, or the plan folder holds only a stub. A draft work package in `Implementation plan.md` does not raise it |
+| Low | Findings and options are written, decisions are open with the developer, or the plan folder holds only a stub. A row in `Implementation plan.md` does not raise it |
 | Medium | The plan folder exists. The decisions are settled with the developer (grilling or research) and recorded with a date. Line items and verification are drafted, some points still open and listed |
 | High | Every line item has a binary "done when", the verification is written first, risks are listed, no decision is open, and the developer has read the plan |
 
@@ -36,7 +36,7 @@ An idea's plan is `plans/<Idea_name>/README.md` (research notes beside it as `re
 3. **High:** implement, following the plan's line items, one commit per line item. A feature ready to build has one file per step: objective, context, out of scope, verification written first, line items that each end in a checkable "done when", overall success.
 4. **Below High:** implement only when the developer asks for it in so many words. The plan and the commit message say it was built at maturity X on their request and which decisions were still open.
 
-**When research or grilling ends, or the developer asks for a build below High**, update in this order, in the same commit: (1) the plan folder: decisions with date, line items, verification, open points; (2) `Implementation plan.md`: replace the "defaults taken" by what was settled, and fix the line items and "done when"; (3) `Branch ideas.md`: the maturity and any fact the plan proved wrong.
+**When research or grilling ends, or the developer asks for a build below High**, update in this order, in the same commit: (1) the plan folder: decisions with date, line items, verification, open points; (2) `Implementation plan.md`: only the index row, the order and the dependencies, when the plan changed them (the line items stay in the plan folder); (3) `Branch ideas.md`: the maturity and any fact the plan proved wrong.
 
 **After each plan, evaluate the other ideas against it,** and say in the commit message what changed or that nothing did:
 
@@ -46,4 +46,4 @@ An idea's plan is `plans/<Idea_name>/README.md` (research notes beside it as `re
 
 ## When an idea is built
 
-In the commit that builds it (and so in the branch's pull request): remove its row, then its section, then every pointer to it in other ideas of `Branch ideas.md` (a row left behind makes a built idea look open); delete its plan folder and its work package or line items in `Implementation plan.md`. An idea built in part keeps its row and section, cut to what is open, with its size and maturity cells saying what is built. After the merge, remove it from `Ideas for improvement.md` the same way, in a commit on `main`.
+In the commit that builds it (and so in the branch's pull request): remove its row, then its section, then every pointer to it in other ideas of `Branch ideas.md` (a row left behind makes a built idea look open); delete its plan folder and its row in `Implementation plan.md`. An idea built in part keeps its row and section, and its plan folder cut to what is open, with its size, maturity and "State" cells saying what is built. After the merge, remove it from `Ideas for improvement.md` the same way, in a commit on `main`.

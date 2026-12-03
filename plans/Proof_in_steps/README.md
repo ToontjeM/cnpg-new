@@ -1,6 +1,6 @@
 # Plan: Proof in the steps: PITR verdict, progress in 6.2, one meaning for "done" (idea 4, and the progress part of idea 2)
 
-**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` #21, #25, #26. Work package: `Implementation plan.md`, WP8.
+**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` #21, #25, #26. Index entry: `Implementation plan.md`, WP8.
 
 ## Decisions (answered by the run, 2026-12-02)
 

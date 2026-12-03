@@ -1,6 +1,6 @@
 # Plan: The Kubernetes events card (idea 13, phase 4)
 
-**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` Part 5 (the modern demo's events card). Work package: `Implementation plan.md`, WP6. Assessment: inline; the open question was the clock zero.
+**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` Part 5 (the modern demo's events card). Index entry: `Implementation plan.md`, WP6. Assessment: inline; the open question was the clock zero.
 
 ## Decisions (answered by the run, 2026-12-02)
 

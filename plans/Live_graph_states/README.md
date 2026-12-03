@@ -1,6 +1,6 @@
 # Plan: Live graph states: platform status words, Klio box, ObjectStore chip, header line (ideas 2, 7 first part, 13 phase 1)
 
-**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` #9, #28, #29; the modern demo's status table (`~/Code/se-demos-k8s-cnpg-modern/README_DEV.md`). Work package: `Implementation plan.md`, WP3.
+**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` #9, #28, #29; the modern demo's status table (`~/Code/se-demos-k8s-cnpg-modern/README_DEV.md`). Index entry: `Implementation plan.md`, WP3.
 
 ## Decisions (answered by the run, 2026-12-02)
 

@@ -18,7 +18,7 @@ What changed in the demo, in plain words, newest first. The first entry is the b
 
 **Big changes behind it.** A check that the step wiring is consistent (`app/check.py`) and a render check of the Live graph (20 scenarios), both new; two small tested modules for the state logic (`app/kube_stats.py`, `app/writer.py`).
 
-**Working rules written down.** `CLAUDE.md` (kept short) holds one objective per branch, squash merge and this file; `docs/workflow.md` holds the idea, plan and maturity process. They change how work is done, not the demo; a merged branch is deleted, and an experiment branch is tagged first.
+**Working rules written down.** `CLAUDE.md` (kept short) holds one objective per branch, squash merge and this file; `docs/workflow.md` holds the idea, plan and maturity process. They change how work is done, not the demo; a merged branch is deleted, and an experiment branch is tagged first. An idea's plan now lives only in its `plans/<Idea_name>/` folder; `Implementation plan.md` shrank from 388 to 73 lines and is an index (the old copy of each plan is in git history, the parts still open moved into the plan folders of the editor, Prometheus and PostgreSQL 18).
 
 **Not done or not verified.** Not built: PostgreSQL 17 to 18 (compatibility untested), the YAML and SQL editor, Prometheus and Grafana. Never exercised in a browser: the Reset dialog, console minimize, click-to-edit, tab 7, steps 5.4 and 6.4. On `main`, a later commit by another developer removed the CPU, backends, machine chips and disk badge and replaced the step 6.2 progress with a fix of the cause of the wait.
 

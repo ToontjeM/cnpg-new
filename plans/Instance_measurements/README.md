@@ -1,6 +1,6 @@
 # Plan: Measurements on the graph: CPU, backends, disk badge, machine chips (idea 7 machine stats, idea 13 phase 2)
 
-**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` #18, Part 5 (the modern demo's CPU module and size badge). Work package: `Implementation plan.md`, WP4. Assessment: inline (the design was taken from a measured reference and the plan); no three-agent review.
+**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` #18, Part 5 (the modern demo's CPU module and size badge). Index entry: `Implementation plan.md`, WP4. Assessment: inline (the design was taken from a measured reference and the plan); no three-agent review.
 
 ## Decisions (answered by the run, 2026-12-02)
 

@@ -1,6 +1,6 @@
 # Plan: Availability counts on the app-writer pill (idea 8, with phase 3 of idea 13)
 
-**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` #22, #11. Work package: `Implementation plan.md`, WP5. Assessment: three-agent process (two Sonnet reviewers in parallel, then a Sonnet arbiter).
+**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` #22, #11. Index entry: `Implementation plan.md`, WP5. Assessment: three-agent process (two Sonnet reviewers in parallel, then a Sonnet arbiter).
 
 ## Reviews and decision
 

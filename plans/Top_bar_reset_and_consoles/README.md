@@ -1,6 +1,6 @@
 # Plan: Reset in the top bar, only when there is something to reset, and consoles that minimize (ideas 9 and 10)
 
-**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` #2, #5, #6. Work package: `Implementation plan.md`, WP7. Assessment: inline (a small UI change with decisions already given as defaults in the plan); no three-agent review.
+**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` #2, #5, #6. Index entry: `Implementation plan.md`, WP7. Assessment: inline (a small UI change with decisions already given as defaults in the plan); no three-agent review.
 
 ## Decisions (answered by the run, 2026-12-02)
 

@@ -1,6 +1,6 @@
 # Plan: Setup that fails loudly (ideas 3 and 12)
 
-**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` #1, #3, #7 and Part 5. Work package: `Implementation plan.md`, WP2.
+**Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** Evidence: `COMMENTS.md` #1, #3, #7 and Part 5. Index entry: `Implementation plan.md`, WP2.
 
 ## Decisions (answered by the run, 2026-12-02)
 

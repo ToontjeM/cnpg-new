@@ -2,7 +2,7 @@
 
 **Maturity: Medium (built unattended with `/get-lucky` on 2026-12-02, at maturity Low, on Stephen's explicit request).** The root cause was never observed; this build makes staleness visible and removes the known ways a page can keep an old picture. Decisions below were open when the run started and were answered by the run itself, with a confidence. Review the ones marked low first.
 
-Idea: `Branch ideas.md`, section 1. Work package: `Implementation plan.md`, WP1. Evidence: `COMMENTS.md` Part 2.
+Idea: `Branch ideas.md`, section 1. Index entry: `Implementation plan.md`, WP1. Evidence: `COMMENTS.md` Part 2.
 
 ## Decisions (answered by the run, 2026-12-02)
 

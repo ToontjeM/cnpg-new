@@ -28,3 +28,20 @@
 ## Deferred (idea 11, part 2)
 
 Starting on 17 and upgrading to 18 needs: CloudNativePG 1.30.1, the Barman Cloud plugin v0.15.1 and Klio v0.0.20 tested on 18 (not verified), and an image `18.x` pre-loaded. Marked "deferred" by the run: it cannot be verified without a long live test and the plan forbids guessing compatibility. After this change it is a config edit plus those tests.
+
+## Part 2, still open: start on 17, upgrade to 18 (from the earlier work package, 2026-12-02)
+
+**Objective.** The demo starts on PostgreSQL 17 and upgrades to 18 with a new-feature check (idea 11).
+
+**Context.** Images checked on ghcr.io on 2026-12-02: 17.11 and 18.4 exist; 19 does not under the tags tried. PostgreSQL 18 release notes mention `uuidv7()`, skip scan and `pg_upgrade` keeping optimizer statistics (page fetched, keywords found).
+
+**Out of scope.** PostgreSQL 19; moving Klio before it is tested on 18.
+
+**Verification, written first.** Tabs 6 and 7 run end to end on the new versions, and `select uuidv7()` fails before the upgrade and works after. `check.py` rule: no literal old version outside `config.env`, updated to the new numbers.
+
+**Line items.**
+1. Gate: test CloudNativePG 1.30.1, Barman Cloud plugin v0.15.1 and Klio v0.0.20 on 18 on a throwaway cluster. Done when each result is written down; any failure keeps that component on its current version.
+2. Change the defaults in `config.env` (start 17, minor 17.5 to 17.11, major 17 to 18), update intro text and README. Done when tabs 6 and 7 run.
+3. A step after 6.2 (appended, no renumbering) running `select uuidv7();`, with a two-line `note` on what changed in 18. Done when it fails on 17 and works on 18.
+
+**Overall success.** One edit changes a version everywhere; `check.py` proves no copy is left; the Upgrades and Klio tabs ran on the new versions.
