@@ -66,6 +66,25 @@ Measured from `bede330` (first version, `main`) to `7ba1a07` (end of the run).
 
 Of 13 ideas: 9 implemented (1, 2, 3, 4, 5, 8, 9, 10, 12), 3 implemented in part (6, 7, 13), 1 deferred (11; its first part, versions in one place, was delivered as idea 5).
 
+**The problem and the fix of each idea built on the branch** (read from `Branch ideas.md`, the plan folders and the commit messages; the branch does not contain Ton's later commit `42bbcb1`, so everything below is on it):
+
+| # | Problem | Fix | Commit | Status |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | The page kept showing an old picture until a step was run (8 reports; the cause was never seen). | Visible age of the data, with an amber dot after 3 s. Answers apply in order, so an older one never overwrites a newer one. A fresh snapshot is taken when a step ends, and the page refreshes on focus. | `1862a60` | Built. Whether the bug is gone is unknown. |
+| 2 | The Klio box looked "starting" when healthy, the arrow colors were unexplained, and step 6.2 waited silently. | The Klio box follows the pod state, a legend line explains the arrows, and the long step prints progress. | `9723244`, `ec11bdb` | Built |
+| 3 | `age` was a hard requirement, an exported `KUBECONFIG` could send the server to another cluster, and `reset.sh` hid timeouts. | `age` is optional (the Klio key is skipped with a warning), the demo always uses `state/kubeconfig`, and Reset reports a timeout. | `5ce5064` | Built |
+| 4 | Step 4.5 claimed "recovered to the second" without checking. | It prints `recovered_ok`, a true or false verdict on the recovered data, and "done" means one thing. | `ec11bdb` | Built |
+| 5 | The PostgreSQL versions were typed in six or more places. | They live in `config.env`, step text and image lists are built from them, and `check.py` fails when one is typed elsewhere. | `07f65aa` | Built (part 1 of the upgrade work) |
+| 6 | Steps had only a story title, and commands were one plain block. | A one-line `what` under every one of the 55 steps. Commands are colored by role (changes the cluster, checks it, plumbing), with a legend. | `0a72d54` | In part: the YAML and SQL editor is not built |
+| 7 | The graph had no ObjectStore chip, and the RustFS console could not be reached. | An ObjectStore chip in the Platform strip and a console button (a port-forward started by the server). Machine chips, a disk badge, and CPU and backends on each instance box were added too. | `9723244`, `5a87b2b`, `3a316f6`, `2d2d107` | In part: Prometheus and Grafana are not built |
+| 8 | Tab 5 did not show what an outage costs the application. | The app-writer reports its writes, failed attempts and last outage; the pill shows "writing" or "no writes for N s". | `92cb1cb` | Built |
+| 9 | Reset was only on the Intro tab, always enabled, and confirmed by the browser's `confirm()`. | Reset sits in the top bar on every tab, is off when there is nothing to reset, and has an in-page confirm that Enter does not accept. | `e37701a` | Built |
+| 10 | The Bash console blocked the screen. | The Bash and SQL consoles have a Minimize button and keep their shell. | `e37701a` | Built |
+| 12 | The README and `CLAUDE.md` cited `../cnpg`, a folder that does not exist. | The references were removed and the script-to-tab mapping is marked as history. | `92b41f2`, `5ce5064` (README changes in both) | Built |
+| 13 | The sibling "modern demo" had graph features this one lacked. | Phase 1: status words on boxes and a header line (`9723244`). Phase 2: CPU, backends and a disk badge (`5a87b2b`). Phase 3: writer counters (`92cb1cb`). Phase 4: an events card with the time since the demo started (`cc46955`). | as listed | Phases 1 to 4 built, phase 5 (a Metrics tab) not |
+
+Built alongside the ideas: the render check (`92b41f2`), the consistency check `app/check.py`, and a refactor pass (`7ba1a07`). Not built: idea 11, the editor of idea 6, Prometheus and Grafana of idea 7, phase 5 of idea 13. On `main`, a later commit removed the numbers of ideas 7 and 13 phase 2 (section 12). Surprise from the run: on the test laptop a switchover (step 5.3) left the writer without writes for 10.0 s and a failover (step 5.2) for 6.9 s, one run each, cause not investigated.
+
 ## 4. Answer to question 3: how much more refined
 
 **What is better and was shown to be better.**
