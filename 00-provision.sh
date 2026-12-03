@@ -10,6 +10,31 @@ for t in docker kind kubectl helm python3 openssl; do command -v $t >/dev/null |
 HAVE_AGE=0; command -v age-keygen >/dev/null && command -v age >/dev/null && HAVE_AGE=1   # only the Klio tab needs age
 docker info >/dev/null 2>&1 || die "the Docker daemon is not running"
 
+# --- age check: asked before the long steps, so nobody finds out five minutes in
+step "Checking for age (the encryption tool the Klio tab needs)"
+if [ "$HAVE_AGE" = 1 ]; then
+  ok "age is installed ($(age --version 2>/dev/null | head -1))"
+else
+  cat <<'EOF_AGE'
+ age is not installed.
+
+ Why it matters: Klio encrypts every backup it stores, and age (https://github.com/FiloSottile/age) is the small tool that makes the
+ key for that: this script runs age-keygen once to create a key pair in the keys/ folder, wraps a random data key with it, and stores
+ both as Secrets for the Klio server. Without age there is no key, so the Klio tab (tab 7) cannot run. Tabs 1 to 6 do not need it.
+
+ Install it, then run this script again:
+     brew install age          (macOS, or Linux with Homebrew; other systems: see the age page above)
+EOF_AGE
+  echo
+  if [ -t 0 ]; then
+    read -r -p " Continue without the Klio tab for now? [y/N] " ANSWER || ANSWER=""
+    case "$ANSWER" in [yY]*) warn "continuing without age: the Klio tab stays blocked" ;; *) die "install age, then run this script again" ;; esac
+  else
+    warn "not an interactive session: continuing without age. The Klio tab stays blocked until age is installed and this script has run again"
+  fi
+fi
+# --- end age check
+
 step "kind cluster '$KIND_CLUSTER'"
 if kind get clusters 2>/dev/null | grep -qx "$KIND_CLUSTER"; then ok "already exists"; kind export kubeconfig --name "$KIND_CLUSTER" --kubeconfig "$KUBECONFIG"
 else kind create cluster --name "$KIND_CLUSTER" --config "$DEMO_DIR/kind-config.yaml" --kubeconfig "$KUBECONFIG" --wait 180s; fi
@@ -53,7 +78,7 @@ if [ "$HAVE_AGE" = 1 ]; then
   kubectl -n "$NS_KLIO" create secret generic klio-age-identity --from-file="$KEYS_DIR/identity.txt" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   ok "secrets created in $NS_KLIO"
 else
-  warn "age is not installed: skipping the Klio key. Tabs 1 to 6 work; tab 7 (Klio) stays blocked until you run 'brew install age' and ./00-provision.sh again"
+  warn "age is not installed: the Klio key was skipped (see the age check at the start). Tabs 1 to 6 work; tab 7 (Klio) stays blocked"
 fi
 
 step "Web UI"

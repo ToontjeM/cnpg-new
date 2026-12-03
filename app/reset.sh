@@ -25,7 +25,7 @@ have objectstores.barmancloud && kubectl -n $NS_DEMO delete objectstores.barmanc
 have pluginconfigurations.klio && kubectl -n $NS_DEMO delete pluginconfigurations.klio.cnpg.io --all --ignore-not-found --timeout=60s >/dev/null 2>&1
 kubectl -n $NS_DEMO delete pvc --all --ignore-not-found --wait=false >/dev/null 2>&1
 kubectl -n $NS_DEMO delete certificate --all --ignore-not-found >/dev/null 2>&1
-kubectl -n $NS_DEMO delete secret klio-server-tls klio-dr-tls pg-klio-klio-user --ignore-not-found >/dev/null 2>&1
+kubectl -n $NS_DEMO delete secret klio-server-tls klio-dr-tls pg-klio-klio-user pg-main-app pg-main-superuser --ignore-not-found >/dev/null 2>&1   # the last two are step 2.1's own Secrets: nothing owns them
 ok "$NS_DEMO is clean"
 
 step "Deleting the Klio servers and their volumes in $NS_KLIO"

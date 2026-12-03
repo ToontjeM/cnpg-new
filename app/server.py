@@ -19,6 +19,10 @@ import codecs
 import base64
 import fcntl
 import pty
+import pwd
+import shlex
+import shutil
+import tempfile
 import select
 import struct
 import termios
@@ -140,9 +144,7 @@ PROBE_SQL = """SELECT json_build_object(
           'lag', pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn),
           'rlag', (extract(epoch from replay_lag) * 1000)::int)), '[]'::json) FROM pg_stat_replication),
  'arch', (SELECT json_build_object('last', last_archived_wal, 'ok', archived_count, 'failed', failed_count) FROM pg_stat_archiver),
- 'rows', (SELECT coalesce(sum(n_live_tup), 0) FROM pg_stat_user_tables),
- 'conns', (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend'),
- 'size', pg_database_size(current_database()))"""
+ 'rows', (SELECT coalesce(sum(n_live_tup), 0) FROM pg_stat_user_tables))"""
 
 
 def hold_lag_peaks(ns, cluster, d):
@@ -318,8 +320,6 @@ def build_state():
                      "restarts": sum(c.get("restartCount", 0) for c in cs), "sidecars": sidecars,
                      "created": md.get("creationTimestamp", "")})
 
-    for p in pods:
-        p["cpu"] = CPU_M.get((p["ns"], p["name"])) if p["kind"] == "pg" else None
     pvcs = [{"ns": v["metadata"]["namespace"], "name": v["metadata"]["name"], "cluster": v["metadata"].get("labels", {}).get("cnpg.io/cluster", ""),
              "size": v["spec"]["resources"]["requests"].get("storage", ""), "bound": v["status"].get("phase") == "Bound",
              "node": v["metadata"].get("annotations", {}).get("volume.kubernetes.io/selected-node", "")} for v in pvcs_j
@@ -350,7 +350,6 @@ def build_state():
         if pr and time.time() - pr["t"] > 15:
             pr = None
         conds = {x["type"]: x["status"] for x in st.get("conditions", [])}
-        cap = next((kube_stats.parse_quantity(v["size"]) for v in pvcs if v["ns"] == ns and v["name"] == st.get("currentPrimary")), None)
         clusters.append({
             "ns": ns, "name": name, "phase": st.get("phase", "Creating"), "reason": st.get("phaseReason", ""),
             "instances": sp.get("instances", 1), "ready": st.get("readyInstances", 0), "primary": st.get("currentPrimary", ""),
@@ -360,9 +359,8 @@ def build_state():
             "firstRecov": win.get("firstRecoverabilityPoint", ""), "lastBackup": win.get("lastSuccessfulBackupTime", ""),
             "archiving": conds.get("ContinuousArchiving", ""), "major": (sp.get("imageCatalogRef") or {}).get("major"),
             "wal": pr["lsn"] if pr else "", "tl": pr["tl"] if pr else None, "rows": int(pr["rows"]) if pr else None,
-            "repl": pr["repl"] if pr else [], "arch": pr["arch"] if pr else None, "size": pr["size"] if pr else None,
+            "repl": pr["repl"] if pr else [], "arch": pr["arch"] if pr else None,
             "ver": pr["ver"].split(" ")[0] if pr else "",
-            "conns": pr.get("conns") if pr else None, "disk": kube_stats.disk_percent(pr["size"], cap) if pr else None,
         })
 
     backups = [{"ns": b["metadata"]["namespace"], "name": b["metadata"]["name"], "cluster": b["spec"]["cluster"]["name"],
@@ -389,10 +387,11 @@ def build_state():
     state = {"connected": True, "t": time.time(), "nodes": nodes, "pods": pods, "pvcs": pvcs, "clusters": clusters, "backups": backups,
              "scheduled": sorted(names["sched"]), "poolers": poolers, "servers": servers, "ops": ops,
              "catalog": sorted(names["catalogs"]), "stores": store_chips(stores_j),
-             "writer": writer.view(WRITER, time.monotonic()), "machine": machine(),
+             "writer": writer.view(WRITER, time.monotonic()),
              "events": kube_stats.event_rows(events_j, kube_stats.started_at(deploys_j, "cnpg-system", "cnpg-controller-manager")),
              "leftovers": bool(servers) or bool(names["secrets"] & {"klio-server-tls", "klio-dr-tls", "klio-server-ca"}), "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
-             "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": RUSTFS_PORT}}
+             "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": RUSTFS_PORT},
+             "logins": {"s3": [ENV.get("S3_USER", ""), ENV.get("S3_PASSWORD", "")], "app": ["app", content.PG_APP_PASSWORD], "superuser": ["postgres", content.PG_SUPERUSER_PASSWORD]}}
     state["done"] = content.evaluate_done(state)
     state["blocked"] = content.evaluate_blocked(state)
     return state
@@ -400,69 +399,6 @@ def build_state():
 
 SLOW_STATE_SECS = 2.0
 WRITER = {}       # the last counter line of the writer pod: {"pod", "line", "since"}; the poller fills it, build_state only reads it
-
-
-CPU_M = {}        # (namespace, pod) -> millicores of the postgres container, filled by cpu_sampler
-CPU_PREV = {}     # (namespace, pod) -> the last kubelet sample (the state of kube_stats.advance_cpu)
-NODE_STATS = {}   # node -> {"cpu_m", "mem"} from the same summary
-DOCKER = {}       # {"cpus", "mem"} of the Docker VM, read once
-BAD_NODES = set() # nodes whose stats could not be read (logged once, not every 5 s)
-
-
-def read_docker():
-    rc, out = sh(["docker", "info", "--format", "{{.NCPU}} {{.MemTotal}}"], timeout=10)
-    try:
-        cpus, mem = out.split()[-2:]
-        DOCKER.update({"cpus": int(cpus), "mem": int(mem)})
-    except (ValueError, IndexError):
-        pass
-
-
-def cpu_sampler():
-    """Every 5 s read the kubelet stats summary of each node that holds a pod, and turn the counters into millicores. Never raises, never blocks
-    build_state(): that only reads CPU_M. A failed read leaves the old figures for a while and then they are dropped with their pods."""
-    while True:
-        try:
-            nodes = sorted({p["node"] for p in STATE.get("pods", []) if p.get("node")})
-            for n in nodes:
-                try:
-                    pods, node = kube_stats.parse_summary(PROXY.get(f"/api/v1/nodes/{n}/proxy/stats/summary", timeout=4))
-                except Exception as e:  # noqa: BLE001  one unreadable node must not stop the others: its pods simply show no cpu
-                    if n not in BAD_NODES:
-                        log(f"cpu sampler: node {n}: {type(e).__name__}: {str(e)[:100]}")
-                    BAD_NODES.add(n); NODE_STATS.pop(n, None)
-                    for p in STATE.get("pods", []):
-                        if p.get("node") == n:
-                            CPU_M[(p["ns"], p["name"])] = None
-                    continue
-                BAD_NODES.discard(n)
-                if node:
-                    NODE_STATS[n] = node
-                for key, cur in pods.items():
-                    CPU_PREV[key], m = kube_stats.advance_cpu(CPU_PREV.get(key), cur)
-                    CPU_M[key] = m
-            live = {(p["ns"], p["name"]) for p in STATE.get("pods", [])}
-            for key in [k for k in CPU_PREV if k not in live]:
-                CPU_PREV.pop(key, None); CPU_M.pop(key, None)
-            for n in [n for n in NODE_STATS if n not in nodes]:
-                NODE_STATS.pop(n, None)
-        except Exception as e:  # noqa: BLE001
-            log(f"cpu sampler: {type(e).__name__}: {str(e)[:120]}")
-        time.sleep(5)
-
-
-def machine():
-    """The laptop, the Docker VM and what the nodes use, for the Platform strip. Missing parts are simply absent."""
-    out = {"cpus": os.cpu_count()}
-    try:
-        out["load"] = round(os.getloadavg()[0], 1)
-    except OSError:
-        pass
-    if DOCKER:
-        out["docker"] = dict(DOCKER)
-    if NODE_STATS:
-        out["nodes"] = {"cpu_m": sum(n["cpu_m"] for n in NODE_STATS.values()), "mem": sum(n["mem"] for n in NODE_STATS.values()), "count": len(NODE_STATS)}
-    return out
 
 
 FORWARDS = {   # the only port-forwards the page may ask for: a fixed command each, nothing from the request goes into it
@@ -650,13 +586,46 @@ def run_psql(body):
         return {"ok": False, "out": "timed out after 180 s", "ms": 180000}
 
 
-# ═══════════════════════════ Bash console (real pty) ═══════════════════════════
+# ═══════════════════════════ Shell console (real pty) ═══════════════════════════
+def user_shell():
+    """The shell of the person running the demo: $SHELL, else the login shell of their account, else /bin/sh."""
+    cands = [os.environ.get("SHELL")]
+    try:
+        cands.append(pwd.getpwuid(os.getuid()).pw_shell)
+    except KeyError:
+        pass
+    return next((c for c in cands if c and os.path.isabs(c) and os.access(c, os.X_OK)), "/bin/sh")
+
+
+def shell_launch(shell, workdir):
+    """(argv, extra environment) that start `shell` the way a new terminal window would (login, interactive, so the person's own prompt, aliases and
+    PATH are there), and then put the demo's KUBECONFIG back: a `export KUBECONFIG=...` in their startup files must not point this console at another
+    cluster. Bash and zsh get a throw-away startup file in `workdir` for that; fish takes it as an init command; other shells start as they are."""
+    name, kc = os.path.basename(shell).lstrip("-"), shlex.quote(KUBECONFIG)
+    if name == "bash":
+        rc = os.path.join(workdir, "bashrc")
+        with open(rc, "w") as f:   # what a login bash reads, in its own order, and then ours
+            f.write('for f in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do [ -f "$f" ] && { . "$f"; break; }; done\n'
+                    f'export KUBECONFIG={kc}\nPS1="cnpg $PS1"\n')
+        return [shell, "--rcfile", rc, "-i"], {}
+    if name == "zsh":
+        orig = os.environ.get("ZDOTDIR") or os.path.expanduser("~")
+        with open(os.path.join(workdir, ".zshenv"), "w") as f:   # hand zsh back to the person's own files at once; ours only runs before the first prompt
+            f.write(f'ZDOTDIR={shlex.quote(orig)}\n[ -f "$ZDOTDIR/.zshenv" ] && . "$ZDOTDIR/.zshenv"\n'
+                    f'_cnpg_once() {{ export KUBECONFIG={kc}; PROMPT="cnpg $PROMPT"; add-zsh-hook -d precmd _cnpg_once; }}\n'
+                    'autoload -Uz add-zsh-hook && add-zsh-hook precmd _cnpg_once\n')
+        return [shell, "-l", "-i"], {"ZDOTDIR": workdir}
+    if name == "fish":
+        return [shell, "-l", "-i", "-C", f"set -gx KUBECONFIG {kc}"], {}
+    return [shell, "-l", "-i"], {}
+
+
 TERMS, TERM_LOCK, TERM_SEQ = {}, threading.Lock(), [0]
 TERM_MAX = 2_000_000
 
 
 class Term:
-    """An interactive login-less bash on a pty. Output is kept in a buffer; the browser long-polls it by offset."""
+    """An interactive session of the user's own shell on a pty. Output is kept in a buffer; the browser long-polls it by offset."""
 
     def __init__(self, cols, rows):
         with TERM_LOCK:
@@ -664,14 +633,18 @@ class Term:
             self.id = TERM_SEQ[0]
             TERMS[self.id] = self
         env = {k: v for k, v in ENV.items() if k != "NO_COLOR"}
-        env.update(TERM="xterm-256color", COLORTERM="truecolor", PS1=r"\[\e[1;33m\]cnpg\[\e[0m\] \w \$ ")
+        env.update(TERM="xterm-256color", COLORTERM="truecolor")
+        self.shell = user_shell()
+        self.workdir = tempfile.mkdtemp(prefix="cnpg-shell-")
+        argv, more = shell_launch(self.shell, self.workdir)
+        env.update(more)
         self.buf, self.base, self.done, self.rc = bytearray(), 0, False, None
         self.cv = threading.Condition()
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             try:
                 os.chdir(DEMO)
-                os.execvpe("bash", ["bash", "--noprofile", "--norc", "-i"], env)
+                os.execvpe(argv[0], argv, env)
             finally:
                 os._exit(127)
         self.resize(cols, rows)
@@ -703,6 +676,7 @@ class Term:
             self.rc = os.waitstatus_to_exitcode(st)
         except Exception:  # noqa: BLE001
             self.rc = 0
+        shutil.rmtree(self.workdir, ignore_errors=True)
         with self.cv:
             self.done = True
             self.cv.notify_all()
@@ -824,7 +798,8 @@ class H(BaseHTTPRequestHandler):
                 j.cancel()
             return self._send(200, {})
         if u.path == "/api/term/open":
-            return self._send(200, {"id": Term(int(body.get("cols", 80)), int(body.get("rows", 24))).id})
+            t = Term(int(body.get("cols", 80)), int(body.get("rows", 24)))
+            return self._send(200, {"id": t.id, "shell": os.path.basename(t.shell)})
         if u.path.startswith("/api/term/"):
             t = TERMS.get(int(body.get("id", 0)))
             if not t:
@@ -844,8 +819,6 @@ class H(BaseHTTPRequestHandler):
 
 def main():
     threading.Thread(target=poller, daemon=True).start()
-    threading.Thread(target=cpu_sampler, daemon=True).start()
-    threading.Thread(target=read_docker, daemon=True).start()
     print(f"CloudNativePG Studio on http://localhost:{PORT}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
 

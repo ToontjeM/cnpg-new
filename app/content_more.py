@@ -150,19 +150,15 @@ kubectl get pods -l cnpg.io/cluster=pg-main -o custom-columns='NAME:.metadata.na
                         "and restarts it on Postgres @PG_TO_MAJOR@. The data is upgraded in place, then the replicas are cloned from the new primary.",
                  "cmd": """kubectl cnpg psql pg-main -- -d app -Atc "select 'before: ' || version()"
 
-kubectl patch cluster pg-main --type merge -p '{"spec":{"imageCatalogRef":{"major":@PG_TO_MAJOR@}}}'
+kubectl patch cluster pg-main --type merge -p '{"spec":{"smartShutdownTimeout":5,"imageCatalogRef":{"major":@PG_TO_MAJOR@}}}'
 
 sleep 10
-for i in $(seq 1 90); do
-  echo "$(date +%T)  $(kubectl get cluster pg-main -o jsonpath='{.status.phase}')  jobs: $(kubectl get jobs -l cnpg.io/cluster=pg-main -o name | tr '\\n' ' ')"
-  kubectl wait --for=condition=Ready cluster/pg-main --timeout=10s >/dev/null 2>&1 && break
-done
-kubectl wait --for=condition=Ready cluster/pg-main --timeout=1s
+kubectl wait --for=condition=Ready cluster/pg-main --timeout=900s
 
 kubectl cnpg psql pg-main -- -d app -Atc "select 'after:  ' || version()"
 kubectl cnpg psql pg-main -- -d app -Atc "select count(*) || ' rows in events, all still there' from events"
 kubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole""",
-                 "note": "This is an offline upgrade: expect a short outage. The app-writer reconnects by itself. The loop prints the cluster phase and the upgrade job every 10 s while it waits (up to 15 minutes), so a long step is not silent. Measured once on a laptop (2026-12-02, three instances, 100,000 rows): about 2 minutes, of which the upgrade job takes about 1 minute and the replica clones the rest."},
+                 "note": "This is an offline upgrade: expect a short outage. The app-writer reconnects by itself. Follow it in the Live cluster panel and the Kubernetes events: the primary stops, the upgrade job runs, then the replicas are cloned. The patch also sets <code>smartShutdownTimeout: 5</code>: by default Postgres waits up to 3 minutes for connected clients (the app-writer and the poolers) to leave before it stops, which looks like a hang; with 5 s a stopping pod with a client connected took 7 s instead of 182 s on a laptop. Measured once on a laptop (2026-12-02, three instances, 100,000 rows): about 2 minutes, of which the upgrade job takes about 1 minute and the replica clones the rest."},
                 {"id": "6.3", "title": "Is the backup chain still healthy?", "what": "kubectl cnpg status, the Continuous Backup section",
                  "why": "After <code>pg_upgrade</code> the cluster has a new system identifier, so it needs a clean place in the object store. "
                         "Check that WAL archiving is working, and take a backup of the new version.",

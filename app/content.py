@@ -39,9 +39,12 @@ PG_FROM_TAG = _pg("PG_FROM_TAG")        # the demo starts here
 PG_MINOR_TAG = _pg("PG_MINOR_TAG")      # step 6.1: minor update of the starting major
 PG_TO_MAJOR = _pg("PG_TO_MAJOR")          # step 6.2: major upgrade target (the Klio tab follows it)
 PG_TO_TAG = _pg("PG_TO_TAG")
+PG_APP_PASSWORD = _pg("PG_APP_PASSWORD")              # the logins of pg-main: config.env owns them, step 2.1 and the Intro page take them from here
+PG_SUPERUSER_PASSWORD = _pg("PG_SUPERUSER_PASSWORD")
 # Step text writes versions as @PG_..@ tokens; all_tabs() fills them from config.env, the one place that owns them.
 TOKENS = {"@PG_REPO@": PGIMG, "@PG_FROM_MAJOR@": PG_FROM_MAJOR, "@PG_FROM_TAG@": PG_FROM_TAG, "@PG_MINOR_TAG@": PG_MINOR_TAG,
-          "@PG_TO_MAJOR@": PG_TO_MAJOR, "@PG_TO_TAG@": PG_TO_TAG}
+          "@PG_TO_MAJOR@": PG_TO_MAJOR, "@PG_TO_TAG@": PG_TO_TAG,
+          "@PG_APP_PASSWORD@": PG_APP_PASSWORD, "@PG_SUPERUSER_PASSWORD@": PG_SUPERUSER_PASSWORD}
 DOCS = "https://cloudnative-pg.io/documentation/current"
 
 
@@ -100,6 +103,8 @@ REQS = {
     "main4":     (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["instances"] >= 4),
                   lambda s: ("<code>pg-main</code> already has just %d instances: scale out first, then back down" % cl(s, "pg-main")["instances"]
                              if cl(s, "pg-main") else "the cluster <code>pg-main</code> has not been deployed yet", "2.6"), "2.6"),
+    "data":      (lambda s: bool(cl(s, "pg-main") and (cl(s, "pg-main")["rows"] or 0) > 1000),
+                  "the <code>events</code> table holds no data yet: the upgrade is meant to show that data survives it", "2.4"),
     "app":       (has("deployments", "app-writer"), "the <code>app-writer</code> application is not running", "2.5"),
     "bkp_main":  (backup_done("pg-main", "barman"), "there is no completed backup of <code>pg-main</code> yet", "3.2"),
     "restore":   (_cluster_exists("pg-restore"), "there is no <code>pg-restore</code> cluster to remove", "4.1"),
@@ -107,7 +112,7 @@ REQS = {
     "fenced":    (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["fenced"]), "no instance is fenced", "5.5"),
     "hibernated": (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["hibernated"]), "<code>pg-main</code> is not hibernated", "5.9"),
     "klio_key":  (lambda s: {"klio-encryption-key-age", "klio-age-identity"} <= s.get("_names", {}).get("klio_secrets", set()),
-                  "the Klio encryption key does not exist (provisioning skips it when <code>age</code> is missing): run <code>brew install age</code>, then <code>./00-provision.sh</code> again", None),
+                  "the Klio encryption key does not exist. It is made with the encryption tool <code>age</code>, which was not installed when this platform was set up. Install it (<code>brew install age</code>) and set the platform up again", None),
     "klio_op":   (_ops("klio"), "the Klio operator is not installed", "7.1"),
     "klio_cert": (lambda s: {"klio-server-tls", "pg-klio-klio-user"} <= s.get("_names", {}).get("certs_ready", set()), "the Klio certificates are not issued", "7.2"),
     "klio_sec":  (has("secrets", "klio-server-tls"), "the Klio certificates were not copied into the <code>demo</code> namespace", "7.3"),
@@ -129,7 +134,7 @@ NEEDS = {
     "3.1": ["main", "store"], "3.2": ["main", "barman", "store"], "3.3": ["bkp_main"], "3.4": ["main", "barman", "store"], "3.5": ["bkp_main"],
     "4.1": ["main", "bkp_main"], "4.2": ["restore"], "4.3": ["main"], "4.4": ["main"], "4.5": ["main", "bkp_main"], "4.6": ["pitr"],
     "5.1": ["app"], "5.2": ["main"], "5.3": ["main"], "5.4": ["main"], "5.5": ["main"], "5.6": ["fenced"], "5.7": ["main"], "5.8": ["fenced"], "5.9": ["main"], "5.10": ["hibernated"],
-    "6.1": ["main", "catalog"], "6.2": ["main", "catalog"], "6.3": ["main"], "6.4": ["cnpg"],
+    "6.1": ["main", "catalog"], "6.2": ["main", "catalog", "data"], "6.3": ["main"], "6.4": ["cnpg"],
     "7.1": ["cnpg", "klio_key"], "7.2": ["klio_op", "certmgr"], "7.3": ["klio_cert"], "7.4": ["klio_sec"], "7.5": ["klio_srv", "barman", "store", "catalog"],
     "7.6": ["klio_dbs"], "7.7": ["klio_dbs"], "7.8": ["klio_dbs"], "7.9": ["klio_bkp"], "7.10": ["klio_bkp"], "7.11": ["klio_pitr"], "7.12": ["klio_bkp", "klio_rows"],
     "7.13": ["klio_srv"], "7.14": ["klio_op", "klio_cert"],
@@ -202,6 +207,7 @@ def tabs():
         # ═══════════════════════════ 1 · PLATFORM ═══════════════════════════
         {
             "id": "platform", "nav": "Platform", "icon": "platform",
+            "deploy": ["1.2", "1.3", "1.5", "1.6", "1.7"],   # the steps the "Deploy the full platform" button runs, in this order
             "eyebrow": "Step 1 · The operator",
             "title": "Platform: teach Kubernetes about Postgres",
             "lede": "Kubernetes knows pods and volumes, not databases. The CloudNativePG operator adds a new kind of object, "
@@ -272,8 +278,22 @@ def tabs():
                 {"id": "2.1", "title": "Deploy the cluster", "what": "Cluster: 3 instances, quorum sync replication, plugin WAL archiving", "done": healthy("pg-main", 3),
                  "why": "This is the whole database: three instances, Postgres @PG_FROM_MAJOR@ chosen by major version, replication slots for HA, quorum-based synchronous replication (one replica must confirm each commit), "
                         "WAL archiving through the plugin, and a NodePort service so you can reach it from your laptop. "
-                        "Watch the <b>Live cluster</b> panel: first a primary, then the replicas join one by one.",
+                        "Watch the <b>Live cluster</b> panel: first a primary, then the replicas join one by one. "
+                        "The two Secrets at the top give the demo known logins (<code>app</code> / <code>@PG_APP_PASSWORD@</code> and <code>postgres</code> / <code>@PG_SUPERUSER_PASSWORD@</code>); "
+                        "left out, the operator generates a random password for each.",
                  "cmd": """kubectl apply -f - <<'EOF'
+apiVersion: v1
+kind: Secret
+metadata: { name: pg-main-app }
+type: kubernetes.io/basic-auth
+stringData: { username: app, password: @PG_APP_PASSWORD@ }
+---
+apiVersion: v1
+kind: Secret
+metadata: { name: pg-main-superuser }
+type: kubernetes.io/basic-auth
+stringData: { username: postgres, password: @PG_SUPERUSER_PASSWORD@ }
+---
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata: { name: pg-main }
@@ -282,6 +302,7 @@ spec:
   imageCatalogRef: { apiGroup: postgresql.cnpg.io, kind: ClusterImageCatalog, name: postgresql, major: @PG_FROM_MAJOR@ }
   imagePullPolicy: IfNotPresent
   enableSuperuserAccess: true
+  superuserSecret: { name: pg-main-superuser }    # known passwords for the demo; left out, the operator generates random ones
   replicationSlots: { highAvailability: { enabled: true } }
   primaryUpdateMethod: switchover        # a rolling update moves the primary to an updated replica; the default restarts it in place
   postgresql:
@@ -291,7 +312,7 @@ spec:
       checkpoint_timeout: 30s                    # short, so a base backup does not idle for minutes waiting for a checkpoint
     synchronous: { method: any, number: 1, dataDurability: required }   # quorum: a commit waits for any 1 of the 2 replicas
   bootstrap:
-    initdb: { database: app, owner: app }
+    initdb: { database: app, owner: app, secret: { name: pg-main-app } }
   storage: { size: 1Gi }
   resources:
     requests: { cpu: 100m, memory: 256Mi }
@@ -319,7 +340,10 @@ kubectl get pods -l cnpg.io/cluster=pg-main -o wide""",
                  "note": "Each pod has two containers: <code>postgres</code> and the <code>plugin-barman-cloud</code> sidecar."},
                 {"id": "2.2", "title": "Status at a glance", "what": "kubectl cnpg status pg-main",
                  "why": "<code>kubectl cnpg status</code> is the one command to learn: instances, roles, replication lag, WAL archiving, certificates.",
-                 "cmd": "kubectl cnpg status pg-main"},
+                 "cmd": "kubectl cnpg status pg-main",
+                 "watch": {"cluster": "pg-main", "every": 1},   # Run repeats the command every second, until the cluster is stable
+                 "note": "While the cluster is still coming up, this output refreshes every second by itself. It stops when all instances are ready and the "
+                         "cluster is healthy, or when you press Stop."},
                 {"id": "2.3", "title": "Services and a first query", "what": "kubectl get svc, a first query through the -rw service",
                  "why": "The operator created three services. <code>-rw</code> points at the primary only, <code>-ro</code> at the replicas only, "
                         "<code>-r</code> at any instance. Then connect with "

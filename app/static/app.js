@@ -5,7 +5,7 @@ const tickets = ordered();
 /* ─────────────── boot ─────────────── */
 async function boot() {
   $("#sql-open").addEventListener("click", openSqlConsole);
-  $("#bash-open").addEventListener("click", openBashConsole);
+  $("#shell-open").addEventListener("click", openShellConsole);
   $("#live-toggle").addEventListener("click", () => setLive(!$("#layout").classList.contains("nolive") ? false : true));
   Live.mount($("#live"));
   try { setLive(localStorage.getItem("live") !== "off"); } catch { setLive(true); }
@@ -19,7 +19,7 @@ async function boot() {
   $("#reset-btn").addEventListener("click", resetDemo);
   const again = () => { if (!document.hidden) refresh({ fresh: true }); };                     // a tab that was hidden or unfocused catches up at once
   document.addEventListener("visibilitychange", again); window.addEventListener("focus", again);
-  if (new URLSearchParams(location.search).has("bash")) openBashConsole();
+  if (new URLSearchParams(location.search).has("shell")) openShellConsole();
   if (new URLSearchParams(location.search).has("sql")) openSqlConsole();   // deep link, also handy for screenshots
   const fit = () => document.documentElement.style.setProperty("--top-h", $(".top").offsetHeight + "px");
   fit(); window.addEventListener("resize", fit);
@@ -161,12 +161,13 @@ function fillChecks() {
   if (!st || !st.connected) return row("bad", "kind cluster", "not reachable right now");
   const kinds = (k) => st.nodes.filter((n) => n.kind === k).length;
   row("ok", "kind cluster", `${st.nodes.length} nodes: ${kinds("postgres")} for PostgreSQL, ${kinds("klio")} reserved for Klio (tainted), 1 control plane`);
-  row(st.ops.rustfs ? "ok" : "bad", "S3 object storage (RustFS)", st.ops.rustfs ? "buckets barman-bucket and klio-bucket, TLS, inside the cluster" : "not running");
+  const lg = st.logins || {}, who = (l, role) => h("b", { class: "login" }, `${role} ${l[0]}, password ${l[1]}`);   // bold, so the login stands out in the line
+  row(st.ops.rustfs ? "ok" : "bad", "S3 object storage (RustFS)", st.ops.rustfs ? ["buckets barman-bucket and klio-bucket, TLS, inside the cluster", ...(lg.s3 && lg.s3[0] ? [" (", who(lg.s3, "user"), ")"] : [])] : "not running");
   row(st.ops.certmanager ? "ok" : "bad", "cert-manager", "issues the certificates for the plugins and for Klio's mutual TLS");
   row(st.ops.cnpg ? "ok" : "warn", "CloudNativePG operator", st.ops.cnpg ? "installed" : "not installed yet: you do that in the Platform tab");
   row(st.ops.barman ? "ok" : "warn", "Barman Cloud plugin", st.ops.barman ? "installed" : "not installed yet: Platform tab");
   row(st.ops.klio ? "ok" : "warn", "Klio operator", st.ops.klio ? "installed" : "not installed yet: you do that in the Klio tab");
-  row("ok", "PostgreSQL from your laptop", `NodePort published on localhost:${st.ports.pg} once the cluster exists (user app)`);
+  row("ok", "PostgreSQL from your laptop", [`NodePort published on localhost:${st.ports.pg} once the cluster exists`, ...(lg.app ? [" (", who(lg.app, "user"), "; ", who(lg.superuser, "superuser"), ")"] : [])]);
 }
 
 /* The reset button lives in the top bar. It is off while there is nothing to reset, and while a reset runs. */
@@ -276,13 +277,44 @@ function openModal(title, sub, ...body) {
       h("div", { class: "modal-head" }, h("h2", {}, title), h("span", { class: "modal-sub" }, sub), x),
       h("div", { class: "modal-body" }, body)));
   const onkey = (e) => { if (e.key === "Escape" && !pinned) tryClose(); };
-  const api2 = { close, lock, el: modal, pin: (v) => { pinned = v; }, onclose: null, minimizable };
-  function close() { if (api2.onclose) api2.onclose(); modal.remove(); document.removeEventListener("keydown", onkey); document.body.classList.remove("modal-open"); }
+  const box = modal.querySelector(".modal"), head = modal.querySelector(".modal-head");
+  let geomKey = "", cleanup = null;
+  const api2 = { close, lock, el: modal, pin: (v) => { pinned = v; }, onclose: null, minimizable, floating };
+  function close() {
+    if (geomKey && !modal.classList.contains("min")) S.geom[geomKey] = { l: box.offsetLeft, t: box.offsetTop, w: box.offsetWidth, h: box.offsetHeight };
+    if (cleanup) cleanup();
+    if (api2.onclose) api2.onclose(); modal.remove(); document.removeEventListener("keydown", onkey); document.body.classList.remove("modal-open"); }
   /* a minimize button for the consoles: the modal shrinks to a bar at the bottom right and everything inside, a running shell included, keeps living */
   function minimizable() {
     const b = h("button", { class: "modal-x modal-min", type: "button", "aria-label": "Minimize", title: "Minimize: the console keeps running" }, "–");
-    b.onclick = () => { const on = modal.classList.toggle("min"); b.textContent = on ? "▢" : "–"; b.title = on ? "Restore" : "Minimize: the console keeps running"; document.body.classList.toggle("modal-open", !on); if (!on) window.dispatchEvent(new Event("resize")); };
+    b.onclick = () => { const on = modal.classList.toggle("min"); b.textContent = on ? "▢" : "–"; b.title = on ? "Restore" : "Minimize: the console keeps running"; if (!modal.classList.contains("float")) document.body.classList.toggle("modal-open", !on); if (!on) window.dispatchEvent(new Event("resize")); };
     x.before(b);
+  }
+  /* a floating window instead of a dialog: no backdrop (the page behind stays usable), moved by its title bar, resized by the corner (CSS `resize`),
+     brought to the front by a click, and opened again where and as big as it was left */
+  S.z = S.z || 60;
+  function floating(key, w, hgt) {
+    geomKey = key; S.geom = S.geom || {};
+    const g = S.geom[key], vw = innerWidth, vh = innerHeight;
+    const W = Math.min(g ? g.w : w, vw - 20), H = Math.min(g ? g.h : hgt, vh - 20);
+    modal.classList.add("float"); document.body.classList.remove("modal-open");
+    modal.style.zIndex = String(++S.z);                      // a window that opens is in front
+    const keep = () => {                                  // never lose the title bar: some of it must stay on screen
+      box.style.left = Math.min(Math.max(box.offsetLeft, 120 - box.offsetWidth), innerWidth - 120) + "px";
+      box.style.top = Math.min(Math.max(box.offsetTop, 0), innerHeight - 40) + "px";
+    };
+    Object.assign(box.style, { width: W + "px", height: H + "px", left: (g ? g.l : Math.max(10, (vw - W) / 2)) + "px", top: (g ? g.t : Math.max(10, Math.min(90, vh - H - 10))) + "px" });
+    keep(); window.addEventListener("resize", keep);
+    cleanup = () => window.removeEventListener("resize", keep);
+    box.addEventListener("pointerdown", () => { modal.style.zIndex = String(++S.z); }, true);   // a click brings this window in front of the other console
+    head.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button, input, select") || modal.classList.contains("min") || e.button !== 0) return;
+      const dx = e.clientX - box.offsetLeft, dy = e.clientY - box.offsetTop;
+      head.setPointerCapture(e.pointerId);
+      const mv = (ev) => { box.style.left = (ev.clientX - dx) + "px"; box.style.top = (ev.clientY - dy) + "px"; keep(); };
+      const up = () => { head.removeEventListener("pointermove", mv); head.removeEventListener("pointerup", up); head.removeEventListener("pointercancel", up); };
+      head.addEventListener("pointermove", mv); head.addEventListener("pointerup", up); head.addEventListener("pointercancel", up);
+    });
   }
   function lock(on) { locked = on; x.disabled = on; x.title = on ? "available when the reset is complete" : ""; }
   document.addEventListener("keydown", onkey); document.body.classList.add("modal-open"); document.body.append(modal);
@@ -334,18 +366,18 @@ async function openSqlConsole() {
     h("div", { class: "sqlbox", id: "sql-modal" },
       h("div", { class: "sqlbar" }, h("span", {}, "SQL"), h("span", { class: "grow" }), h("span", { class: "sel" }, "on", sel), h("span", { class: "sel" }, "db", db), clear, run), ta),
     meta, out, cmdl);
-  m.minimizable();
+  m.minimizable(); m.floating("sql", 900, Math.min(640, Math.round(innerHeight * 0.8)));
   draw(); ta.focus();
 }
 
-/* ─────────────── Bash console: a real bash on a pty, drawn by xterm.js ─────────────── */
+/* ─────────────── Shell console: the user's own shell (bash, zsh, fish...) on a pty, drawn by xterm.js ─────────────── */
 const b64enc = (str) => { const u = new TextEncoder().encode(str); let s = ""; for (const c of u) s += String.fromCharCode(c); return btoa(s); };
 const b64dec = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
 
-function openBashConsole() {
-  if ($("#bash-modal")) return;
-  const holder = h("div", { class: "termbox", id: "bash-modal" });
-  const m = openModal("Bash Console", "interactive bash on this machine · type exit to close", holder); m.minimizable();
+function openShellConsole() {
+  if ($("#shell-modal")) return;
+  const holder = h("div", { class: "termbox", id: "shell-modal" });
+  const m = openModal("Shell Console", "your default shell on this machine · type exit to close", holder); m.minimizable(); m.floating("shell", 1000, Math.round(innerHeight * 0.62));
   m.el.querySelector(".modal").classList.add("termmodal");
   const term = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace", scrollback: 5000,
     theme: { background: "#0a171d", foreground: "#cfe0e6", cursor: "#e7c568" } });
@@ -367,6 +399,7 @@ function openBashConsole() {
     const o = await api("/api/term/open", { cols: term.cols, rows: term.rows }).catch(() => ({}));
     if (!o.id) { term.write("Could not start a shell: the server has no terminal support.\r\nRestart the demo server (app/server.py) and reload this page."); return; }
     id = o.id; flush(); term.focus();
+    if (o.shell) m.el.querySelector(".modal-sub").textContent = `interactive ${o.shell}, your default shell on this machine · type exit to close`;
     while (alive) {
       let r;
       try { r = await api(`/api/term/read?id=${id}&from=${off}`); } catch { await new Promise((x) => setTimeout(x, 800)); continue; }
@@ -383,7 +416,8 @@ function tabPage(t) {
   const page = h("div");
   page.append(h("div", { class: "wrap" },
     h("div", { class: "masthead" }, h("div", { class: "bar" }),
-      h("div", {}, h("div", { class: "eyebrow" }, t.eyebrow), h("h1", {}, t.title), h("p", { class: "lede", html: t.lede }))),
+      h("div", {}, h("div", { class: "eyebrow" }, t.eyebrow), h("h1", {}, t.title), h("p", { class: "lede", html: t.lede })),
+      t.deploy ? deployPanel(t) : null),
     h("p", { class: "dotlegend cmdlegend" }, h("span", { class: "cl cl-ctl" }, "bold"), " changes the cluster or the data.   ", h("span", { class: "cl cl-chk" }, "blue"), " shows the consequence: the way to check and learn.   ", h("span", { class: "cl cl-plb" }, "grey"), " is plumbing. Click a command to edit it."),
     h("p", { class: "dotlegend" }, h("i", { class: "d done" }), " done: the cluster confirms it, and it survives a reload.   ", h("i", { class: "d ran" }), " ran: you ran it in this page; nothing in the cluster proves it, and it is forgotten on reload."),
     h("div", { class: "concepts" }, t.concepts.map((c) => h("div", { class: "concept" }, h("h4", {}, c.h), h("p", { html: c.p })))),
@@ -391,6 +425,36 @@ function tabPage(t) {
     h("div", { class: "docs" }, "Docs: ", t.docs.map(([n, u]) => h("a", { href: u, target: "_blank", rel: "noopener" }, n))),
     h("footer", { class: "foot" }, "©EDB 2026 — ALL RIGHTS RESERVED.")));
   return page;
+}
+
+/* "Deploy the full platform": the shortcut for starting the demo at tab 2. It runs the listed steps of this tab one after the other, each in its own
+   card (command, output and state as if you had clicked Run), skips what the cluster already has, and stops at the first step that fails. */
+function deployPanel(t) {
+  const ids = t.deploy, title = (id) => t.steps.find((s) => s.id === id).title;
+  const status = h("span", { class: "deploy-status", role: "status", "aria-live": "polite" }, "");
+  const btn = h("button", { type: "button", class: "btn gold", id: "deploy-btn", disabled: S.deploying ? "" : null,
+    title: `Runs steps ${ids.join(", ")} in order: the kubectl plugin, the operator, the Barman Cloud plugin, the image catalog and the ObjectStore. Steps that are already done are skipped. Starting at tab 2? Press this first.` }, "Deploy the full platform");
+  btn.addEventListener("click", async () => {
+    if (S.deploying || S.running) return toast(S.deploying ? "The platform is already being deployed." : "Wait for the running step to finish first.");
+    S.deploying = true; btn.disabled = true;
+    const done = (id) => { const c = document.querySelector(`.step[data-id="${id}"]`); return !!c && !!(c.dataset.derived === "1" ? S.state.done[id] : S.ran[id]); };
+    let failed = "", todo = 0;
+    try {
+      for (const [i, id] of ids.entries()) {
+        const card = S.tab === t.id ? document.querySelector(`.step[data-id="${id}"]`) : null;
+        if (!card) { failed = "you left the Platform tab"; break; }
+        if (done(id)) continue;
+        todo++;
+        status.className = "deploy-status"; status.textContent = `Step ${id} (${i + 1} of ${ids.length}): ${title(id)}…`;
+        card.scrollIntoView({ block: "center", behavior: "smooth" });
+        const r = await card.runStep();
+        if (!r.ok) { failed = `step ${id} stopped it: ${r.why}`; break; }
+      }
+    } finally { S.deploying = false; btn.disabled = false; }
+    status.className = "deploy-status " + (failed ? "bad" : "ok");
+    status.textContent = failed ? `✘ Not finished: ${failed}.` : todo ? "✔ The platform is deployed. Continue in the Cluster tab." : "✔ The platform was already deployed. Continue in the Cluster tab.";
+  });
+  return h("div", { class: "deploy" }, btn, status);
 }
 
 function stepCard(s) {
@@ -407,7 +471,7 @@ function stepCard(s) {
   view.addEventListener("click", edit); view.addEventListener("focus", edit); ta.addEventListener("blur", showView);
   showView();
   const reset = h("button", { class: "mini", title: "restore the original command", onclick: () => { ta.value = s.cmd; showView(); } }, "Reset");
-  let jobId = 0, card;
+  let jobId = 0, card, stopped = false;
   // a missing prerequisite is told by the Run button alone: greyed out, and the reasons on hover
   const gate = (list) => {
     const text = list.map((r) => r.msg.replace(/<[^>]+>/g, "") + (r.step ? ` (step ${r.step})` : "")).join("; ");
@@ -416,9 +480,10 @@ function stepCard(s) {
     run.title = list.length ? "Can't run yet: " + text : "";
   };
 
-  run.addEventListener("click", async () => {
-    if (run.disabled) return;
-    if (run.classList.contains("blocked")) return toast(run.title || "This step cannot run yet.");
+  // Run the step and say how it went: {ok, why}. The Run button calls it, and so does "Deploy the full platform".
+  const runStep = async () => {
+    if (run.disabled) return { ok: false, why: "it is already running" };
+    if (run.classList.contains("blocked")) { toast(run.title || "This step cannot run yet."); return { ok: false, why: run.title || "it cannot run yet" }; }
     run.disabled = true; stop.style.display = ""; card.classList.add("running");
     result.innerHTML = "";
     const bar = h("div", { class: "outbar" }, h("span", { class: "run" }, "running"), h("span", { class: "grow" }), h("span", { class: "t" }, "0s"));
@@ -427,29 +492,51 @@ function stepCard(s) {
     const t0 = performance.now();
     const tick = setInterval(() => { bar.querySelector(".t").textContent = Math.round((performance.now() - t0) / 1000) + "s"; }, 500);
     let r = { rc: 1, text: "" };
-    S.running++;
-    try {
+    stopped = false; S.running++;
+    // one run of the command; with `keep`, the previous output stays on screen until the new one is complete (a refresh must not flicker)
+    const execOnce = async (keep) => {
       ({ id: jobId } = await api("/api/run", { cmd: ta.value, step: s.id }));
       let off = 0, text = "";
       for (;;) {
-        r = await api(`/api/job?id=${jobId}&from=${off}`);
-        if (r.text) {
+        const x = await api(`/api/job?id=${jobId}&from=${off}`); r = x;
+        text += x.text; off = x.next;
+        if (x.text && !keep) {
           const stick = out.scrollTop + out.clientHeight >= out.scrollHeight - 30;
-          text += r.text; out.innerHTML = ansi(text); if (stick) out.scrollTop = out.scrollHeight;
+          out.innerHTML = ansi(text); if (stick) out.scrollTop = out.scrollHeight;
         }
-        off = r.next;
-        if (r.done) break;
-        await new Promise((x) => setTimeout(x, 350));
+        if (x.done) break;
+        await new Promise((y) => setTimeout(y, 350));
+      }
+      if (keep) { const top = out.scrollTop; out.innerHTML = ansi(text); out.scrollTop = top; }
+    };
+    try {
+      if (!s.watch) await execOnce(false);
+      else {
+        // "watch": repeat the command every `every` seconds until the cluster is stable, then once more so the output shows the final state
+        let n = 0, settled = false;
+        for (;;) {
+          n++; bar.querySelector(".run").textContent = `watching · refresh ${n}`;
+          await execOnce(n > 1);
+          if (settled || stopped || r.rc !== 0) break;
+          await refresh({ fresh: true });
+          const c = (S.state.clusters || []).find((x) => x.name === s.watch.cluster);
+          if (!c) break;                                              // the cluster was removed: nothing left to wait for
+          if (c.phase.startsWith("Cluster in healthy state") && c.ready === c.instances) { settled = true; continue; }
+          await new Promise((y) => setTimeout(y, (s.watch.every || 1) * 1000));
+          if (stopped) break;
+        }
       }
     } catch (e) { out.textContent += "\n[request failed] " + e; r.rc = 1; } finally { S.running--; }
     clearInterval(tick);
-    bar.innerHTML = ""; const okk = r.rc === 0;
-    bar.append(h("span", { class: okk ? "ok" : "bad" }, okk ? "✔ finished" : `✘ exit ${r.rc}`), h("span", { class: "grow" }), h("span", {}, `${r.secs}s`));
+    bar.innerHTML = ""; const okk = r.rc === 0 || (stopped && !!s.watch);
+    bar.append(h("span", { class: okk ? "ok" : "bad" }, okk ? "✔ finished" : `✘ exit ${r.rc}`), h("span", { class: "grow" }), h("span", {}, `${s.watch ? Math.round((performance.now() - t0) / 1000) : r.secs}s`));
     if (okk) S.ran[s.id] = true;
     run.disabled = false; stop.style.display = "none"; card.classList.remove("running");
-    markSteps(); refresh({ fresh: true });                // gate and draw from a snapshot taken after the step, not from the one held before it
-  });
-  stop.addEventListener("click", () => { if (jobId) api("/api/cancel", { id: jobId }); });
+    markSteps(); await refresh({ fresh: true });          // gate and draw from a snapshot taken after the step, not from the one held before it
+    return { ok: okk, why: okk ? "" : `it failed (exit ${r.rc}), see its output` };
+  };
+  run.addEventListener("click", () => { runStep(); });
+  stop.addEventListener("click", () => { stopped = true; if (jobId) api("/api/cancel", { id: jobId }); });
 
   const body = h("div", { class: "step-body" },
     h("p", { class: "why", html: s.why }),
@@ -462,7 +549,7 @@ function stepCard(s) {
     h("div", { class: "step-head" }, h("span", { class: "num" }, s.id), h("div", { class: "ttl" }, h("h3", {}, s.title), s.what ? h("div", { class: "what" }, s.what) : null),
       h("span", { class: "state" }, h("i"), h("span", {}, s.has_done ? "to do" : ""))),
     body);
-  card.gate = gate;
+  card.gate = gate; card.runStep = runStep;
   return card;
 }
 
