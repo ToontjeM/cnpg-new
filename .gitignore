@@ -3,4 +3,6 @@ __pycache__/
 .DS_Store
 state/
 keys/
-CLAUDE.*
+# personal Claude notes stay local; CLAUDE.md and app/CLAUDE.md are the shared rules and are tracked
+CLAUDE.local.md
+CLAUDE.md.*
