@@ -19,9 +19,30 @@ Every change keeps all six true. A change is done when its "Done when" cell hold
 
 There is no unit-test suite yet. Do not write "tests pass" for a change that only ran `check.py`: say what ran and what did not (for example "step 5.3 not run against a live cluster").
 
-## How a change reaches main
+## Branches and how a change reaches main
 
-`origin` is the GitHub remote of this repo; the history is direct commits on `main`. Keep that, one commit per change, with a message that says what changed and why. Do not push, force-push or open a PR unless the developer asks. Docs-only commits are fine on `main`.
+**One branch, one objective.** Every branch has a clearly defined impact on the demo, an objective and the idea or ideas attached to it, ideally one idea per branch. These three lines are the first lines of the branch's `Branch ideas.md`, and they are written before the first commit:
+
+- **Objective:** one sentence on what the branch is for.
+- **Impact on the demo:** what someone running the demo sees or can do differently when the branch is merged, in terms they can observe.
+- **Idea(s) attached:** the numbers from `Ideas for improvement.md`. More than one idea only when they cannot be built or reviewed apart; say why. An experiment branch can name an experiment as its objective.
+
+If the work drifts to a different objective, start a new branch for it. Name a branch after its idea (for example `idea-8-availability-counts`).
+
+**Merge by squash.** `origin` is the GitHub remote of this repo. A branch reaches `main` through a pull request merged with **squash and merge**, so `main` has one commit per branch and the pull request reads as one story. Commits on the branch can be as small as is useful (one per line item). The squash commit message is the branch's `version.md` entry (see below) plus a line `Idea: N`. Do not push, force-push or open a pull request unless the developer asks. The one exception is `Ideas for improvement.md`, which is committed straight to `main` (see "Two idea files").
+
+## version.md: what changed, in plain words
+
+`version.md` at the root of the repo is the history of the demo for a person who has not followed the work. Newest first. The first entry is the branch in progress.
+
+**At each commit**, review what the commit changed and update the branch's entry at the top of `version.md` in the same commit. If nothing in the entry changes, say "version.md: no change" in the commit message, so the review is visible. The entry has:
+
+- **Goal:** why this branch exists.
+- **Impact on the demo:** what someone running the demo sees or does differently.
+- **Big changes:** three to seven bullets; each says what changed and why it matters, with the idea number. Mechanics (file names, function names) stay in the commit.
+- **Not done or not verified:** what was skipped, deferred or never run against a live cluster.
+
+Write it so that goal and impact come before mechanics, with no commit hashes (a squash changes them), and with numbers only when they were measured. Small changes (a typo, a refactor with no visible effect) do not get a bullet. Before the squash merge, change the heading from "In progress: <branch>" to the date and a title. If two branches both edit the top entry, keep both entries, newer on top.
 
 ## Two idea files: the branch's and main's
 
