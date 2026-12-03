@@ -193,7 +193,7 @@ Dependencies to respect: #30 needs #4; #5 needs #6; #15, #17 and #18 overlap (Gr
 8. **#5** Reset position: top left, with a stronger confirm?
 9. **#29** Arrow colors: legend only, or different line styles for Barman and Klio?
 10. **#23/#24** Move to 17 then 18? And **which folder is the original `../cnpg` demo** (Part 5)?
-11. **#37** The AI helper in the console: **decided 2026-12-03, option b (an API key)**, read from Stephen's answer "q1. b"; if he meant the local `claude` CLI, change it. The key must not go in the tracked `config.env`: see idea 18.
+11. **#37** The AI helper in the console: the local `claude` CLI (no key in the repo, optional), an API key (read from the environment, never from the tracked `config.env`), or leave it out? Open.
 12. **#38** The workload log tab: add a real retry to the writer and a reader pod, or log failures only?
 
 ---
@@ -802,7 +802,7 @@ Extends comment 4 (which proposes splitting the heredoc out and joining it again
 
 **Facts:** the console is a real PTY shell served by `/api/term/*` in `app/server.py`. `claude` (Claude Code CLI) is installed on this machine at `~/.local/bin/claude`; that is a fact about this laptop, not something README.md lists as a prerequisite.
 
-**Decision (2026-12-03):** Stephen answered "q1. b", read as option 2 (an API key). Assumption to confirm: the question had no letters, the options in Part 4 item 11 were listed CLI, API key, leave it out.
+**Decision:** none yet (an earlier answer was a mistake and was withdrawn on 2026-12-03). Whichever option is chosen, an API key must never go in the tracked `config.env`.
 
 **Options:**
 

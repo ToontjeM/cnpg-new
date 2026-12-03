@@ -140,7 +140,7 @@ Of 13 ideas: 9 implemented (1, 2, 3, 4, 5, 8, 9, 10, 12), 3 implemented in part 
 | 15 YAML file and an editor under the command box | The `apply` command calls a YAML file; an editor right under the command box shows and edits it. Merged into idea 6, stage 3 | none | merged | The stage the run deferred |
 | 16 Graph layout, round 2 | Laptop and VM chips in a page footer, app-writer and pooler drawn as pods, one vertical stack (writer or reader, pooler, services rw, ro, r) | #32 #33 #34 | M | Reacts to the machine chips and the writer pill built in the run |
 | 17 Backups in the object store | The S3 box lists the base backups; a restore shows that it reads `pg-main`'s backups from the same bucket | #35 #36 | M | Reacts to the backup table and the restore arrow |
-| 18 AI helper in the console | Suggests commands to inspect the cluster; decided: an API key, kept out of the tracked `config.env` (answer read from "q1. b", to confirm) | #37 | L | New |
+| 18 AI helper in the console | Suggests commands to inspect the cluster; options: local `claude` CLI, API key or none (not decided; a key must stay out of the tracked `config.env`) | #37 | L | New |
 | 19 Workload tab | A tab next to Kubernetes events with the writer and reader log and totals of retries, failures and time disconnected | #38 | M | Builds on idea 8's counters |
 | 20 Namespaces in the graph | The main cluster's namespace always framed; the others as small chips in the Platform frame that open on click, with minimize and hide icons | #39 | M to L | New |
 | 21 Expand gives space, not a zoom | Nodes keep their size when expanded, the layout rearranges for the width, optional pop-out window | #40 | M to L | Reacts to the Expand button |
