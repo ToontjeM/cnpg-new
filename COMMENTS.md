@@ -6,7 +6,7 @@ Written for the developer of this repo. These are Stephen's comments from the fi
 
 **How to read it:**
 
-- Part 1 to 5 are the guide (about 5 minutes). The detail is in the appendix, one section per comment, numbered `#1` to `#31` (the numbers are used everywhere, so they stay stable).
+- Part 1 to 5 are the guide (about 5 minutes). The detail is in the appendix, one section per comment, numbered `#1` to `#38` (the numbers are used everywhere, so they stay stable).
 - **verified** means read in the code or run on this machine on 2026-12-02. **not verified** means a reading of the code or a guess, and says so.
 - Effort labels (S, M, L) are my estimates, not measured. S is under an hour, M is a few hours, L is a day or more.
 - When a comment is resolved: delete its detail section and its row in the tables, and say so in the commit message (rule from `CLAUDE.md`).
@@ -18,7 +18,7 @@ Written for the developer of this repo. These are Stephen's comments from the fi
 | 3 | The improvements suggested, with effort and a recommended order |
 | 4 | Decisions needed from Stephen |
 | 5 | Remarks on the other repos and folders |
-| Appendix | The full detail of every comment, #1 to #31 |
+| Appendix | The full detail of every comment, #1 to #38 |
 
 ---
 
@@ -131,6 +131,13 @@ Grouped by area. "Needs decision" points to Part 4.
 | #17 | The RustFS console port is defined but nothing exposes it. No Grafana | S to M | A port-forward button in the Platform panel, shown only when the thing runs | Yes |
 | #18 | No machine stats. Available without a new dependency: `docker info` (VM CPUs and memory, 18 cpus and 16.8 GB here) and the kubelet `stats/summary` per node (answered here) | M | A "Machine" strip, read by its own slower poller (5 s), never inside `build_state()` | No |
 | #22 | Tab 5 shows no count of failed or retried transactions. The writer is a bash loop with no retry | M | Writer prints `ok= failed= max_gap=` every 5 s, the server reads the last log line, the graph shows two numbers. See Part 5 for the reference implementation | Yes |
+| #32 | The laptop and Docker VM chips sit in the Platform frame (`machineChips`, `updateInfoChip` in `live.js`, drawn as chips in the Platform strip). Stephen wants them in the footer of the demo window | S | Move them to a footer bar of the page; the data (`machine` in `/api/state`) stays | No |
+| #33 | The app-writer and the pooler are pills (`pill()` in `live.js`, lines 180-184), not pods like the instances. Stephen wants them drawn as pods like in the modern demo, with a state. There is no reader in this demo (verified: no `app-reader` in `app/content*.py` or `app/server.py`) | M | Draw them with the pod box (name, state word, dot); a reader needs a new step first | No |
+| #34 | The client side of the graph is a row: writer, pooler, then the services. Stephen wants one vertical stack: app writer and/or reader, pooler, service rw, ro, r | M | Rework the left column of the cluster graph; one change with #33 | No |
+| #35 | Backups are a table under the graph (`bks`, last 10 of all clusters). Stephen wants them shown in the object store, like the modern demo | M | The object-store box lists its base backups (and WAL size); the table goes or stays as a detail. Same as idea 13 rank 6 | No |
+| #36 | In a restore, the arrow runs from the restore cluster's own S3 cylinder to the recovery pod (`live.js` 235-241). It looks as if the new cluster has its own store. It should show that the data comes from the backups of `pg-main`, in the same bucket | S to M | Label the store with the source cluster and bucket, and draw the arrow from the source's backups | No |
+| #37 | Stephen wants a small AI helper that answers questions about the commands to inspect the cluster, usable in the Bash console, either through an existing account that is connected or embedded | L | Needs his decision: a new dependency, remote service, cost and privacy (rule 3) | Yes |
+| #38 | Stephen wants a tab next to "Kubernetes events" with the log of the app writer and reader, with KPIs (retried and failed transaction counts from the last logged event) and, at the top, the total retries, failures and time disconnected | M | The writer already prints `ok failed down gap max` (idea 8); retries and the reader do not exist yet | Yes |
 | #25 | Step 6.2 waits silently for up to 15 minutes, and the primary being offline blanks the probe numbers | S | Print the cluster phase and the upgrade job every 10 s in the step output; time a real run and say it in the note | No |
 
 ### C. Step cards and authoring
@@ -183,6 +190,8 @@ Dependencies to respect: #30 needs #4; #5 needs #6; #15, #17 and #18 overlap (Gr
 8. **#5** Reset position: top left, with a stronger confirm?
 9. **#29** Arrow colors: legend only, or different line styles for Barman and Klio?
 10. **#23/#24** Move to 17 then 18? And **which folder is the original `../cnpg` demo** (Part 5)?
+11. **#37** The AI helper in the console: the local `claude` CLI (no key in the repo, optional), an API key, or leave it out?
+12. **#38** The workload log tab: add a real retry to the writer and a reader pod, or log failures only?
 
 ---
 
@@ -743,3 +752,65 @@ Extends comment 4 (which proposes splitting the heredoc out and joining it again
 - Reset must still restore the original text, and the text sent to `/api/run` must stay exactly the text in the box.
 
 **Recommendation:** do the classifier and the legend first on a read-only colored view of one tab to see if it helps, before the overlay. It combines naturally with 30 (the YAML in its own window gets YAML colors, the shell box gets this one).
+
+## 32. The laptop and VM resources belong in the footer of the demo window, not in the Platform frame (2026-12-03)
+
+**Stephen:** "the laptop resource and VM resource shall be in the footer of the demo window, not in the platform frame. The link to the object store RustFS is great."
+
+**Today:** `machineChips()` and `updateInfoChip()` in `app/static/live.js` draw `Laptop` and `Docker VM` as two chips in the Platform strip, next to the operator, plugins and stores. The data is `machine` in `/api/state` (built by `machine()` in `app/server.py`). **Keep:** the RustFS console button.
+
+**Proposal:** a footer bar on every page showing the two chips (load, VM CPUs and memory, what the nodes use). The state does not change, only where it is drawn. The render check has a scenario for the chips and must follow.
+
+## 33. The app-writer and the pooler as pods, like in the modern demo (2026-12-03)
+
+**Stephen:** "make the app writer as pod as in the modern demo, do the same with pooler."
+
+**Today:** both are `pill()` shapes (`live.js` lines 180-184): a name and a count, no state word. The instances are pod boxes with a dot, a role and numbers. The writer's state words and counters exist (idea 13 phase 1) but are written as small text next to the pill.
+
+**Proposal:** draw writer and pooler with the same box as an instance (name, state word, dot, one line of numbers). There is no reader in this demo (verified), so "writer and/or reader" means: the reader only if a step adds one (see #38).
+
+## 34. A vertical stack: writer and reader, pooler, services rw, ro, r (2026-12-03)
+
+**Stephen:** "put vertically stack the app writer and/or reader, the pooler, the service rw, ro, r."
+
+**Today:** the client side is drawn left to right (writer pill, pooler pill, then the services in front of the pods; see `live.js` around lines 174-190).
+
+**Proposal:** one column, top to bottom: clients (writer, reader), pooler, the three services, then the pods to the right. It changes coordinates for every arrow (the writer's arrow follows the host it really connects to). Do it in one change with #33; the render check scenarios for "through the pooler" and "direct to -rw" are the test.
+
+## 35. Show the backups in the object store, like the modern demo (2026-12-03)
+
+**Stephen:** "display the backup in the object storage (like in modern demo)."
+
+**Today:** the S3 cylinder shows bucket name, size and one status word; the base backups are a table under the graph (`bks`, newest ten, all clusters).
+
+**Proposal:** list the base backups inside the object-store box (name, time, size when known), so the audience sees the archive grow where it lives. This is rank 6 of the table in idea 13 ("Object store panel"). The backup table can stay as a detail or go.
+
+## 36. A restore should show that it reads the backups of pg-main, from the same bucket (2026-12-03)
+
+**Stephen:** "when restoring from backup the arrow does not show it takes data from the cluster pg-main backup but from the same bucket of the restore cluster."
+
+**Today** (`live.js` 205 and 235-241): the graph of the restore cluster draws its own S3 cylinder (`store = c.source` for a recovery cluster), labelled with the bucket and a "recover from <time>" line, and an arrow from that cylinder to the recovery pod. Nothing names the source cluster's folder, so it reads as the restore cluster's own store.
+
+**Proposal:** name the source on the cylinder ("backups of pg-main, bucket X") and draw the arrow from the source's backup list; with #35 the base backup that is being used can be highlighted. The same applies to Klio (tier 1 and tier 2 arrows).
+
+## 37. A small AI helper in the Bash console (2026-12-03)
+
+**Stephen:** "have a small AI agent to answer questions about command to run to inspect the cluster and learn them. Either using an existing account that needs to be connected or embedded. Have it accessible in the bash console."
+
+**Facts:** the console is a real PTY shell served by `/api/term/*` in `app/server.py`. `claude` (Claude Code CLI) is installed on this machine at `~/.local/bin/claude`; that is a fact about this laptop, not something README.md lists as a prerequisite.
+
+**Options (not decided):**
+
+1. **The local `claude` CLI**, called by the server in print mode: uses the account already connected, no key stored in the repo, no new Python dependency; works only when the CLI is installed and logged in, so it must be optional.
+2. **An API key** in `config.env` and a call to the Anthropic API with `urllib` (still standard library only): works without the CLI, but stores a secret, costs money per question and needs a decision on which model.
+3. **Embedded** (a local model): a large dependency and a weak answer; rejected here.
+
+**Cautions:** rule 3 asks for a written reason and Stephen's yes for a new dependency. The server already runs shell for whoever reaches it; the helper must only suggest commands, never run them, and must not get tools. Cluster output sent to a remote service leaves the laptop: say so in the UI. The exact CLI flags must be read from the docs before the plan, not assumed.
+
+## 38. A tab next to "Kubernetes events": the log of the app writer and reader, with KPIs (2026-12-03)
+
+**Stephen:** "create a tab next to Kubernetes events to have the log of the events from the app writer and reader with KPIs retry transaction count, fail transaction count from the last event logged. Keep at the top of the list the total count of retrial, failed and time of disconnection."
+
+**Today:** the Kubernetes events card sits under the graph (`drawEvents` in `live.js`). The writer prints a counters line `HH:MM:SS <result> ok=N failed=N down=S gap=S max=S` that `app/writer.py` parses; the server keeps only the last sample (`WRITER`), not a history. The writer has no retry (a failed write is counted, not repeated) and there is no reader (verified).
+
+**Proposal:** two tabs on that card: "Kubernetes events" and "Workload". The Workload tab keeps a short history of samples (a bounded list in the server), shows at the top the totals (failed, retried, time disconnected) and below one row per logged event with the counters at that time. "Retries" and the reader need new steps; without them the tab shows failed and down time only. Related: idea 8 (built) and #22.

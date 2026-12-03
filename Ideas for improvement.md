@@ -21,6 +21,10 @@ Written on the branch that was active when it was made (`Stephen_test`), as `CLA
 | 13 | Bring the modern demo's best graph ideas into the Live graph (writer states and numbers, disk badge, CPU, operator status words, events card) | Feature | M to L, in five phases | Part 5 of `COMMENTS.md`, #22 #18 #28 | Yes | Medium, phases 1 to 4 built (`9723244`, `5a87b2b`, `92cb1cb`, `cc46955`), phase 5 in part |
 | 14 | Intro page (tab 00): make it obvious that the architecture picture is a scripted animation, and that the live version is in the demo | Fix | S | Stephen, 2026-12-03 | Yes (wording, whether to link the live graph) | Not started |
 | 15 | The step's `kubectl apply` runs a YAML file, and an editor under the command box shows and edits that file | Feature | merged into 6 (the editor stage) | Stephen, 2026-12-03 | see 6 | Merged into 6 |
+| 16 | Live graph layout, round 2: machine chips in a page footer; app-writer and pooler as pods; one vertical stack (clients, pooler, services rw, ro, r) | Feature | M | #32 #33 #34 | No | Not started |
+| 17 | The object store shows the backups, and a restore shows that it reads the backups of `pg-main` from the same bucket | Feature | M | #35 #36 | No | Not started |
+| 18 | A small AI helper in the Bash console that suggests commands to inspect the cluster | Feature | L | #37 | Yes (new dependency, remote service, cost) | Not started |
+| 19 | A "Workload" tab next to Kubernetes events: log of the writer and reader, with totals of retries, failures and time disconnected | Feature | M | #38 | Yes (retry in the writer, a reader pod) | Not started |
 
 ## Status after the `/get-lucky` run (2026-12-02, branch `stephen_get_lucky`)
 
@@ -289,6 +293,52 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 ## 15. The `apply` command calls a YAML file, with an editor under the command box
 
 **Merged into idea 6** (2026-12-03): same files (`app/static/app.js` `stepCard`, `app/content*.py`, `app/server.py` `/api/run`, `app/reset.sh`), same data (the 18 YAML heredocs), same security review, one change to the card. The text, the open questions and the design are in idea 6, under "Stephen asks again". Maturity: Not started, as idea 6 stage 3 (deferred).
+
+## 16. Live graph layout, round 2
+
+**Kind and size.** Feature, M. Comments #32, #33, #34. Maturity: Not started.
+
+**What.** (a) The Laptop and Docker VM chips move from the Platform strip to a footer bar of the page; the RustFS console button stays where it is (Stephen likes it). (b) The app-writer and the pooler are drawn as pods like the instances (name, state word, dot, one line of numbers), as in the modern demo. (c) The client side becomes one vertical stack: writer and/or reader, pooler, services rw, ro, r, then the pods.
+
+**Facts.** `machineChips`/`updateInfoChip` and `pill()` are in `app/static/live.js`; the data for (a) is `machine` in `/api/state` and does not change. The writer's arrow already follows the host it really connects to (through the pooler or straight to `-rw`); (c) moves every coordinate, so the render check scenarios "through the pooler" and "direct to -rw" are the test. There is no reader in the demo (verified), so the reader box exists only if idea 19 adds one.
+
+**Evaluated against other ideas.** It touches the same function and the same coordinates as idea 17 (object store) and idea 19 (reader), so build 16 first and let 17 and 19 use its layout. Not merged: different data, and 16 stands alone.
+
+**Decide.** Footer on every page or only on the demo tabs; whether the three services stay as boxes or become thin bars.
+
+## 17. The object store shows the backups; a restore shows its source
+
+**Kind and size.** Feature, M. Comments #35, #36. Maturity: Not started.
+
+**What.** The S3 box lists its base backups (name, time, size when known) instead of only a status word, as in the modern demo. In a restore, the box and the arrow say that the data comes from the backups of `pg-main` in the same bucket, not from a store of the restore cluster. The same for the Klio tiers.
+
+**Facts.** Today the backups are a table under the graph (`bks`, the newest ten of all clusters); the recovery arrow starts at the restore cluster's own cylinder (`live.js` 205 and 235-241); `c.source` names the source cluster. This is rank 6 of the table in idea 13 ("Object store panel"), which is built in part: build them as one change, and note it in idea 13 when this is built. Depends on 16 for the layout.
+
+**Decide.** Keep the backup table as a detail below or remove it; show sizes only when the store can be read (RustFS bucket listing, a new read) or only what the Backup resources hold.
+
+## 18. A small AI helper in the Bash console
+
+**Kind and size.** Feature, L. Comment #37. Maturity: Not started. **Needs Stephen's yes first (rule 3).**
+
+**What.** In the console, a way to ask "how do I see why the replica is lagging?" and get a command to run and a line of why, so the audience learns the inspection commands.
+
+**Options.** (1) Call the local `claude` CLI from the server in print mode: uses the account already connected, no key in the repo, no Python dependency, optional (this laptop has it at `~/.local/bin/claude`; README.md does not list it). (2) An API key in `config.env` and a `urllib` call to the Anthropic API: standard library only, but a secret and a cost. (3) An embedded local model: rejected, too large for this repo. Recommendation to discuss: option 1, shown only when the CLI is found.
+
+**Cautions.** The helper only suggests; it never runs a command and gets no tools. Cluster output leaves the laptop when it is sent: the UI says so. The CLI flags are read from the docs in the plan, not assumed. `security-review` before the route is added to `class H`.
+
+**Decide.** Which option; whether the answers may include cluster output; where it appears (a pane beside the shell, or a `?` command inside it).
+
+## 19. A "Workload" tab next to Kubernetes events
+
+**Kind and size.** Feature, M. Comment #38. Maturity: Not started.
+
+**What.** Two tabs on the events card: "Kubernetes events" and "Workload". Workload keeps a short history of the app's counters, shows at the top the totals (retries, failures, time disconnected), and one row per logged event with the counters at that time.
+
+**Facts.** The writer prints `HH:MM:SS <result> ok=N failed=N down=S gap=S max=S`; `app/writer.py` parses it and the server keeps only the last sample. The writer has no retry and there is no reader (verified). History needs a bounded list in the server (a few hundred samples).
+
+**Evaluated against other ideas.** Built on idea 8 (counters) and #22; it needs the reader from idea 16 if a reader is wanted. Not merged: a new tab and a new list in the state.
+
+**Decide.** A real retry in the writer (changes the meaning of "failed") or log failures only; a reader pod (a new step) or the writer alone.
 
 ---
 
