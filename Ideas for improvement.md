@@ -19,6 +19,7 @@ Written on the branch that was active when it was made (`Stephen_test`), as `CLA
 | 11 | Start on PostgreSQL 17, upgrade to 18, and prove a new feature | Feature | L | #23 #24 | Yes | Low, deferred |
 | 12 | Fix the dangling `../cnpg` reference in the docs | Docs | S | Part 5 of `COMMENTS.md` | Yes (which folder) | Medium, built (`92b41f2`) |
 | 13 | Bring the modern demo's best graph ideas into the Live graph (writer states and numbers, disk badge, CPU, operator status words, events card) | Feature | M to L, in five phases | Part 5 of `COMMENTS.md`, #22 #18 #28 | Yes | Medium, phases 1 to 4 built (`9723244`, `5a87b2b`, `92cb1cb`, `cc46955`), phase 5 in part |
+| 14 | Intro page (tab 00): make it obvious that the architecture picture is a scripted animation, and that the live version is in the demo | Fix | S | Stephen, 2026-12-03 | Yes (wording, whether to link the live graph) | Not started |
 
 ## Status after the `/get-lucky` run (2026-12-02, branch `stephen_get_lucky`)
 
@@ -264,6 +265,23 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 
 **Decide.** Which phases (I suggest 1, 2 and 3 first, then 4); whether the clock zero may be derived from the cluster (my suggestion) or stored; whether to copy the recorded-snapshot check.
 
+
+## 14. The Intro picture is an animation, not the live cluster
+
+**Kind and size.** Fix, S. Maturity: Not started (a comment and the facts below, no plan folder).
+
+**The problem.** On the Intro tab (`00`), the "How it fits together" picture (`ARCH_SVG` in `app/static/app.js`, a hand-drawn SVG) looks like a status view: animated dashed arrows (`.gflow`, `.arch .gold|blue|teal` in `app/static/app.css`), green dots, "Cluster in healthy state", "WAL ARCHIVE ✓". Nothing on the page says that it is a fixed drawing that reads nothing from Kubernetes. A first-time viewer can take the green dots for a real health check and wonder why it never changes. The real, polled graph is the Live cluster panel (`live.js`, fed by `/api/state`), which is only visible on the demo tabs.
+
+**Idea.**
+1. A caption under the picture and a small badge on its corner, for example `ILLUSTRATION · animated, not live`, with the same look as the other legends.
+2. A line that points to the real thing: "The live version of this picture is the Live cluster panel on every demo tab", with a button that opens the first demo tab (`show("platform")`).
+3. Optional: drop or grey the status marks that suggest a health check (the green dots, "Cluster in healthy state", the check mark) so the drawing shows structure and flow only. This is a design choice for Stephen.
+
+**Open decisions.** (a) Wording of the badge. (b) Keep or grey the green dots and the "healthy" text. (c) Whether the Intro could instead embed the real Live graph once a cluster exists (larger change, depends on idea 13 and on what to show when no cluster exists).
+
+**How to check it.** Reload tab `00` with and without a demo cluster: the badge and the line are visible in both cases and the link opens the first demo tab. `node --check app/static/app.js` and `python3 app/check.py` stay green. Look at it in a browser, because the render check does not draw the Intro page.
+
+**Files.** `app/static/app.js` (`introPage`, `ARCH_SVG`), `app/static/app.css` (`.arch`), and `README.md` if the Intro is described there (rule 6).
 
 ---
 
