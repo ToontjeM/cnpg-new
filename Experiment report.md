@@ -259,3 +259,23 @@ While moving the general ideas to `main`, `git fetch` showed that `origin/main` 
 - **The run's step 6.2 progress loop was replaced** by a change that removes the cause of the wait (the shutdown timeout) instead of printing progress during it. That is a better fix than the run's, and it came from the person who looked at the step.
 - **Effort of the review.** One commit by one person, time not known. The run's 12 ideas were built in 40 minutes; the review cut part of them and fixed one step. That is the "checking and deciding" cost of section 9, now with a first example.
 - **Not known:** which of the run's other features survived untouched in use; only the commit message was read, not the diff in full.
+
+## 13. Thoughts for future work
+
+Two open questions from 2026-12-03. Each is recorded as an idea (23 and 24 in `Branch ideas.md` and, being general, on `main`), with the facts behind it.
+
+**1. Where is the document that gives the storyline of the demo, and how does it evolve?**
+
+- **Finding:** there is none. The story is spread over the README (the "What you do" table and the presenter order with minutes), the `lede` and step titles in `app/content*.py`, the Intro page built from the tabs, and one line of writing advice in `app/CLAUDE.md`. Nothing states the audience, the message of each tab, or what to watch in the Live graph at each point.
+- **Why it matters for the experiment:** the free run could add, reorder and remove things (Ton's later commit removed some) with no document to say whether the story got better or worse. The ideas files judge a change by its cost and risk, not by what it does to the story.
+- **Proposal (idea 23):** one `docs/storyline.md` (audience, promise, the arc tab by tab, the moment that should land, minutes, hand-overs); a "Story impact" note on every idea; the storyline changed in the same commit as any change to the story; a check in `app/check.py` that every tab and step appears in it; the presenter, not Claude, reads the story again after each batch of ideas.
+- **A test for the next experiment:** give Claude the storyline and the idea list, and see whether it picks, orders and rejects ideas differently than it did without it.
+
+**2. How are best practices reused: graphics, titles, naming, animation, layout, flow, performance, caching, interoperability, Git commits, comments and ideas?**
+
+- **Finding:** each of these has a practice in this repo, but none is written down as one, and none is shared with the other demos on the same machine (`cnpg-playground`, `demo_cnpg_kind`, `demo_cpng`, the workshops; names only, not examined) or with the modern demo studied for idea 13.
+- **Proposal (idea 24):** one short note per topic (rule, example, where it is used) behind a pointer from `CLAUDE.md`; a skill for the procedures that repeat (capture an idea, write a `version.md` entry, commit); a check wherever a practice can be checked; a decision made twice in two repos is written down once. Start where evidence exists: the storyline, the animation and legend vocabulary, committing to Git, registering ideas.
+- **Two topics are worth a measurement before a note:** performance (the 1 to 1.4 ms of `/api/state` was measured once and there is no budget or benchmark) and caching (the stale-page bug is behaviour of a cache that was mitigated but never diagnosed).
+- **Open:** where shared practices live (this repo or a shared one), and whether other repos copy them or refer to them.
+
+**What this adds to the experiment's end goal.** Iterating from one idea to the next is cheap once there is a list; the next cost is judging each idea against something stable. The storyline is that something for the demo, and the practice notes are that something for how the work is done.

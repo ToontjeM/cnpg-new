@@ -73,6 +73,12 @@ Done on 2026-12-03: `.gitignore` now ignores only `CLAUDE.local.md` and `CLAUDE.
 
 `origin/main` contains the run's commits up to `7ba1a07` (same hashes, straight line) plus `42bbcb1` by Ton Machielsen. That commit removed the CPU, backends, machine chips and disk badge (the "numbers" part of ideas 7 and 13), and added floating consoles, known logins, a "Deploy the full platform" button and a faster step 6.2. Ideas 14 to 22 and the experiment documents are not on `main`; only the general ideas were added there, in `Ideas for improvement.md`. Details in section 12 of the report.
 
+## Future work (open thoughts of 2026-12-03)
+
+- **Where is the storyline of the demo, and how does it evolve?** There is no such document: the story is spread over the README, the tab and step texts in `app/content*.py`, and the Intro page. Idea 23 proposes one `docs/storyline.md`, a "Story impact" note on every idea, and a check that tabs and steps appear in it.
+- **How are best practices reused** (graphics, titles, naming, animation, layout, flow, performance, caching, interoperability, Git commits, comments and ideas)? Each has a practice here, none is written down or shared with the other demos. Idea 24 proposes short notes per topic, a skill for the repeating procedures, and checks where possible. Performance and caching need a measurement first.
+- Both are recorded as ideas 23 and 24 and described in section 13 of the report.
+
 ## Conclusion
 
 1. **Free running works for well-bounded work.** With a ranked list, rules in the repo and a check suite, 12 of 13 ideas were built (9 fully) in 40 minutes for about a sixth of the budget, and the checks were green at the end.
