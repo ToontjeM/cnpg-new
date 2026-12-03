@@ -31,6 +31,8 @@ Written on the branch that was active when it was made (`Stephen_test`), as `CLA
 | 20 | Namespaces in the Live graph: the main cluster's namespace always framed, the others as small chips in the Platform frame that open on click, with minimize and hide icons | Feature | M to L | Stephen, 2026-12-03 | Yes | Not started |
 | 21 | Expand gives the Live graph space instead of zooming it: nodes keep their size, the layout rearranges for the width, optional pop-out window | Feature | M to L | Stephen, 2026-12-03 | Yes | Not started |
 | 22 | Reset in parts: a drop-down on Reset to go back to the start of a chosen tab (01 Platform ... 07 Klio) | Feature | M | Stephen, 2026-12-03 | Yes | Not started |
+| 23 | A storyline document for the demo (`docs/storyline.md`) and a way to keep it true as ideas change the demo | Docs | M | Stephen, 2026-12-03 | Yes (who owns the story, how it is checked) | Low |
+| 24 | Reusable best practices across demos: graphics, titles, naming, animation, layout, flow, performance, caching, interoperability, Git commits, registering comments and ideas | Docs | M to L | Stephen, 2026-12-03 | Yes (where shared practices live) | Low |
 
 ## Status after the `/get-lucky` run (2026-12-02, branch `stephen_get_lucky`)
 
@@ -398,6 +400,50 @@ Each phase lists what to build, in which file, and the check. Every phase keeps 
 
 **How to check it.** `bash -n app/reset.sh`, `python3 app/check.py` (a check that every tab id is in the reset list, and that no step creates an object kind missing from the list, built from the step commands), and a live run per entry on the demo cluster: reset from 07, then from 04, then from 02, each time `kubectl get` the objects of the later tabs and see them gone and the earlier ones still there.
 
+
+## 23. A storyline document for the demo, and a way to keep it true
+
+**Kind and size.** Docs, M. Maturity: Low (findings and options written, decisions open).
+
+**The question.** Where is the document that gives the storyline of the demo, and how does it evolve?
+
+**Facts (read in the repo, 2026-12-03).** There is no such document. The story is spread over four places: the README's "What you do" table and its presenter run order with minutes per tab (for example "Recovery (8 min)"); the `lede` of each tab and the title, `what` line and text of each step in `app/content.py` and `app/content_more.py`; the Intro page (hero and one pillar per tab, built from the tabs in `app/static/app.js`); and the writing advice in `app/CLAUDE.md` ("write for a demo audience that sees the command and the Live graph at the same time"). Nothing says who the audience is, what each tab must leave them with, what the one thing to watch in the Live graph is at each point, or how the tabs hand over to each other. Ideas that add or reorder a step (a PostgreSQL 18 feature, a Workload tab, reset by tab, an AI helper) have no document to be checked against, and the wish for a second title (#20) came from the same gap.
+
+**Idea.**
+
+1. **One document, `docs/storyline.md`,** as the source of truth for the narrative: the audience and the promise in one sentence; the arc tab by tab, each with the question it answers, the key message, the one thing to watch in the Live graph, the moment that should land, the minutes, and the hand-over to the next tab; what is said on stage versus shown; what is cut for a short version.
+2. **A way to evolve it.** Each idea in the ideas files gets a "Story impact" note (none, adds a step, changes the order, changes the message). A branch that changes the story changes `docs/storyline.md` in the same commit (rule 6 of `CLAUDE.md`), and the `version.md` entry reads its "Impact on the demo" from the story's point of view. After a batch of ideas, the person who presents the demo reads the story again; judgement about the story stays with that person.
+3. **A check.** `app/check.py` can fail when a tab or step id of the content has no line in the storyline, and when the README table and the Intro pillars disagree with the tabs (one source, rule 4).
+
+**Decide.** Who owns the story (the developer, or the presenter of each demo); whether the README table and the Intro pillars are generated from the content or only checked against it; whether the storyline lives in this repo or in a shared place (idea 24).
+
+**How to check it.** A dry run with a presenter who has not built the demo, timed against the minutes in the document; the check above in `python3 app/check.py`.
+
+## 24. Reusable best practices across demos
+
+**Kind and size.** Docs, M to L. Maturity: Low (facts and options written, decisions open).
+
+**The question.** How are best practices reused from one demo, or one repo, to the next: graphics, titles, naming, animation, layout, flow, performance, caching, interoperability, Git commits, and registering comments and ideas?
+
+**Where each sits today (read in the repo; "not examined" where I have not looked).**
+
+| Topic | Today | What reuse could be |
+| :-- | :-- | :-- |
+| Graphics | The Live graph is SVG drawn in `app/static/live.js`; the Intro picture is a hand-drawn SVG; icons come from `app/static/icons/`; the modern demo's graph was studied for idea 13 | One short style sheet: colors, shapes for pod, service, store, writer; the recorded-snapshot habit (render check fixtures) |
+| Titles | A story title per step, kept on purpose, and a one-line `what` under it (idea 6) | A title convention in the storyline (idea 23): what a title says and what the second line says |
+| Naming | One place per name in `config.env` (clusters, namespaces, versions); step ids like `2.5` | A naming section: one name in one place, same names across demos so a presenter can move between them |
+| Animation | CSS `flow` dashes for traffic, `popin`, `promo`, `beat` for pods, and `prefers-reduced-motion` is honored (read in `app/static/app.css`) | A vocabulary of what each motion means, in the legend (idea 14 shows that the Intro animation is easy to read as live) |
+| Layout | Fixed 760-unit graph, Platform strip, events card; ideas 16, 20 and 21 change it | A layout spec: where status, platform, cluster, store and events go, and what happens at larger sizes |
+| Flow | Step gating (`NEEDS`, `REQS`), a presenter order with minutes in the README | Flow lifted from the workshops on this machine (names only: `cnpg_openshift_workshop_*`, `PG-on-Kubernetes-Workshop`, `cnpg-playground`, `demo_cnpg_kind`, `demo_cpng`; not examined) |
+| Performance | One background poller, `/api/state` about 1 to 1.4 ms (measured once, 2026-12-02), page poll 1.2 s | A budget (for example "state build under 50 ms") and a check that measures it |
+| Caching | The state snapshot is published whole and never replaced by an older one; `?fresh=1` after a step; the Docker image cache is kept by provisioning | A rule: what is cached, how long, who invalidates. The "stale page" bug (8 reports) was never diagnosed and behaves like a caching bug |
+| Interoperability | `kubectl`, `kind`, standard library only; the modern demo runs on docker compose | A common step format (data) that both demos read, or an export of the steps as a Markdown runbook. Not verified as feasible |
+| Git commits | `docs/workflow.md`, `CLAUDE.md` (branches, `version.md`, squash) and idea B1 | One short commit guideline shared by repos, in a shared user-level instruction or a skill |
+| Comments and ideas | `Branch ideas.md` and `Ideas for improvement.md` with maturity and scope | A skill that does "add idea, judge scope, add to main" in any repo, with the same templates |
+
+**Idea.** One folder of short practice notes (rule, example, where it is used) per topic, reached by a pointer from `CLAUDE.md`; a skill for the procedures that repeat (capture an idea, write a `version.md` entry, commit); a check wherever a practice can be checked; and the habit that a decision made twice in two repos is written down once. Start with the topics that already have evidence here: the storyline (idea 23), the animation and legend vocabulary, committing to Git (idea B1) and registering ideas.
+
+**Decide.** Where shared practices live (this repo, or a shared repository or plugin); which topics first; whether other repos get the practices by copy or by reference.
 
 ---
 
