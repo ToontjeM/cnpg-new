@@ -160,7 +160,7 @@ Of 13 ideas: 9 implemented (1, 2, 3, 4, 5, 8, 9, 10, 12), 3 implemented in part 
 
 | Stage | Person's effort | Claude's effort | Measured? |
 | :-- | :-- | :-- | :-- |
-| Put an idea in | One short message of 1 to 4 lines | 1 to 2 minutes to read the related code, write the idea with facts, open questions and related ideas, and commit. Ideas 14 to 22 came in 7 messages and each was committed 1 to 2 minutes after its message | Yes, from message and commit times; the cost of this stage was not separated |
+| Put an idea in | One short message of 1 to 4 lines | 1 to 2 minutes to read the related code, write the idea with facts, open questions and related ideas, and commit. Ideas 14 to 22 came in 7 messages and each was committed 1 to 2 minutes after its message. Measured from the session log with the assumed prices of section 5: about 2.3 USD for all nine (idea 14 and 15 together 0.46, ideas 16 to 19 together 0.78, idea 20 0.59, idea 21 0.19, idea 22 0.28), so about 0.25 USD per idea | Yes, from message and commit times and token counts; the windows are approximate |
 | Build the whole list | 3 messages (save the prompt, "go, budget 150", "1") | About 40 minutes and about 23 USD for 12 ideas, an average of about 3 minutes and about 2 USD per idea built (ideas differ a lot in size) | Yes |
 | Check the result | Not measured; still needed for a real browser check and for the decisions the run could not make | Screenshots and live runs of part of the steps | No |
 
@@ -187,7 +187,7 @@ Of 13 ideas: 9 implemented (1, 2, 3, 4, 5, 8, 9, 10, 12), 3 implemented in part 
 | A small hazard | One commit message writes `#7 #10 #12 ...` for comment numbers. GitHub turns `#7` into a link to issue or pull request 7. The same clash will hit idea and comment numbers in any new message. |
 | All authors are Stephen | Git author is Stephen on all 30 commits since `bede330`; Claude appears only in the trailer. How GitHub shows that trailer was not checked. |
 | A convention already exists | `main` has annotated tags `v1` to `v4`, each with a one-line description. The run has no `v5`. |
-| The rules are not in the repo | `.gitignore` has `CLAUDE.*` (commit `dbaf7c4`), so `CLAUDE.md` and `app/CLAUDE.md` are not tracked. A fresh clone, a cloud session or a colleague does not get the rules on ideas, plans and commits. The only tracked Claude file is `.claude/commands/get-lucky.md`. |
+| The rules were not in the repo (fixed on 2026-12-03, see section 11) | `.gitignore` has `CLAUDE.*` (commit `dbaf7c4`), so `CLAUDE.md` and `app/CLAUDE.md` are not tracked. A fresh clone, a cloud session or a colleague does not get the rules on ideas, plans and commits. The only tracked Claude file is `.claude/commands/get-lucky.md`. |
 
 ### Ideas to make it readable
 
@@ -211,6 +211,31 @@ Of 13 ideas: 9 implemented (1, 2, 3, 4, 5, 8, 9, 10, 12), 3 implemented in part 
 | **A `commit-msg` hook** (`.githooks/`, switched on once with `git config core.hooksPath .githooks`) or a Claude Code hook in `.claude/settings.json` | The hard checks: subject length, an `Idea:` trailer when the subject starts with `idea`, no `#N`. | A rule in a text file is a request; a hook is a check. The run's commits followed the written rules well, but a hook is what makes it automatic. |
 | **`.github/`** | `ISSUE_TEMPLATE/idea.md`, `pull_request_template.md`, the label list; later a workflow that runs `check.py` and the render check on each pull request. | The record is then on GitHub, where everyone looks. A workflow is new infrastructure and needs Stephen's yes; it adds no dependency to the app (rule 3). |
 
-**Suggested order.** (1) Stop ignoring `CLAUDE.md` and add the eight lines. (2) Add the issue and pull request templates and the labels. (3) Open the pull request for `stephen_get_lucky` by hand (no `gh` here), merge with a merge commit, tag `v5`. (4) Add the hook once the format has been used for a few commits. (5) Only then consider the generated status table and the workflow.
+**Suggested order.** (1) Stop ignoring `CLAUDE.md` and add the eight lines (the first half is done, `9578250`; the eight lines are not written yet). (2) Add the issue and pull request templates and the labels. (3) Open the pull request for `stephen_get_lucky` by hand (no `gh` here), merge with a merge commit, tag `v5`. (4) Add the hook once the format has been used for a few commits. (5) Only then consider the generated status table and the workflow.
 
 **What I did not verify.** How GitHub renders the co-author trailer; whether issues or labels exist on the repo; whether `CLAUDE.*` was ignored on purpose; that a hook can be installed without a manual step on a fresh clone (`core.hooksPath` is a per-clone setting).
+
+## 11. What the conversation of 2026-12-03 added
+
+The day after the run was spent capturing ideas, measuring, writing the reports, and correcting course. About 20 messages from Stephen, 68 API calls and about 5.2 USD (assumed prices, up to the writing of this section), all on `claude-sonnet-5-5`. 14 commits on the branch (this one included), none of them app code: ideas, comments, reports, `.gitignore` and the `CLAUDE.md` files.
+
+**What was done**
+
+| What | Result |
+| :-- | :-- |
+| Nine new ideas and ten new comments | Ideas 14 to 22, comments #32 to #41, each recorded within 1 to 2 minutes of the message, about 0.25 USD per idea (section 9). Idea 15 merged into idea 6. |
+| Cost and time of the run | About 40 minutes and about 23 USD. The run's own estimate of 85 USD had been wrong by about 3.5 times. |
+| Experiment summary and report | Written, then extended with the origin (Ton's vibe-coded repo), the end goal (effort to iterate from one idea to the next) and the effort per idea. |
+| Git and GitHub as the record | Section 10. The first action from it: `.gitignore` no longer ignores `CLAUDE.*` (only `CLAUDE.local.md` and `CLAUDE.md.*`), and `CLAUDE.md` and `app/CLAUDE.md` are tracked and pushed (`9578250`, branch `stephen_get_lucky`, never `main`). |
+
+**Two corrections, and what they show about working this way**
+
+1. **A request read too literally: "open a pull request and accept".** Claude could not do it (`gh` is not installed), said so, and gave the manual route. Stephen then asked to change `/get-lucky` so a run opens and merges a pull request. Claude made the edit, flagged the risk that a run with no one to ask would merge its own work, and Stephen withdrew the request ("I don't want PR and main"). The edit was reverted and `git diff` showed no difference from the committed prompt. *Cost of the misunderstanding:* a few minutes, no side effect on `main`. *Lesson:* a request that changes what a prompt may do to `main` is the kind to read back before editing, and the guard rails (never push `main`, no PR) were worth having in the file.
+2. **An answer recorded that was a mistake: "q1. b".** The message had no letters to match. Claude read it as the API key option for the AI helper (idea 18), recorded it in `COMMENTS.md`, the ideas file and the report, and wrote "to confirm" each time. Stephen later withdrew it ("it was a mistake") and Claude reopened the question in one commit across three files. *Cost:* one commit. *Lesson:* record an ambiguous answer as open until confirmed, in one place, and not as a decision spread over several files. The "to confirm" tag made the correction cheap, but not free.
+
+**What the day adds to the conclusion**
+
+- **The capture side of iteration is cheap and now measured**: a minute and about a quarter of a dollar per idea, and the cost of mistakes is a commit when decisions are marked as assumptions.
+- **The risk moved from the code to the instructions.** On the build run the risks were untested features. On this day they were ambiguous instructions: "accept", "q1. b". Both were caught by Stephen, not by a check.
+- **The record in Git is now a design question, not a habit.** The run left a good trail inside commit bodies, but not one a person or GitHub can query. Section 10 lists what to change, and the tracked `CLAUDE.md` is the first step.
+- **The backlog is still 22 ideas, none of the nine new ones built.** The next experiment on cost per idea is building 16, 20 and 21 together.

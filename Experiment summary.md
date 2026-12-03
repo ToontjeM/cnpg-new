@@ -45,7 +45,7 @@ Branch `stephen_get_lucky`, run of 2026-12-02, summary of 2026-12-03. The long v
 
 | Stage | Person's effort | Claude's effort | Measured? |
 | :-- | :-- | :-- | :-- |
-| Put an idea in | One short message of 1 to 4 lines, no structure needed | 1 to 2 minutes to read the code it touches, write the idea with facts, the open questions and a link to related ideas, and commit (7 messages, 9 ideas, 2026-12-03: each was committed 1 to 2 minutes after the message) | Yes, from message and commit times; cost of this stage was not separated |
+| Put an idea in | One short message of 1 to 4 lines, no structure needed | 1 to 2 minutes to read the code it touches, write the idea with facts, the open questions and a link to related ideas, and commit (7 messages, 9 ideas, 2026-12-03). About 2.3 USD for all nine, about 0.25 USD each (assumed prices) | Yes, from message and commit times and token counts; the windows are approximate |
 | Build the whole list | 3 messages: save the prompt, "go, budget 150", "1" (take over a second run) | About 40 minutes and about 23 USD for 12 ideas: on average about 3 minutes and about 2 USD per idea built (an average, the ideas differ a lot in size) | Yes, from git and the session logs |
 | Check the result | Not measured. This is where the person is still needed: a look in a real browser, the decisions the run could not make (17 to 18, the editor, Prometheus), the stale-page bug | Screenshots and live runs of part of the steps | No |
 
@@ -57,6 +57,18 @@ Branch `stephen_get_lucky`, run of 2026-12-02, summary of 2026-12-03. The long v
 
 Stephen added 10 comments (31 to 41) and 9 ideas (13 to 22), none built yet. Five of the comments react to what is now on screen (placement of the machine chips, writer and pooler as pods, backups in the object store, the restore arrow), one placement was wrong (machine chips belong in a footer), and the RustFS link was called great. None of the ten reports a broken step. The focus moved from correctness and setup to layout and readability of the Live graph.
 
+## Git and GitHub as the record (open topic)
+
+The run left 16 commits, one idea (or part of one) each, 11 of them with Decision, Confidence, what ran and what was NOT run. That is a good trail, but only a person reading the commits can use it: subjects are long (1 of 16 is 72 characters or less), 6 of 16 bundle several ideas, the idea-to-commit link is a hash typed by hand, and GitHub shows no pull request, issue or release for the run. The rules for ideas and commits were not even in the repo, because `.gitignore` ignored `CLAUDE.*`.
+
+Done on 2026-12-03: `.gitignore` now ignores only `CLAUDE.local.md` and `CLAUDE.md.*`, and `CLAUDE.md` and `app/CLAUDE.md` are tracked and pushed to `stephen_get_lucky` (`9578250`). Proposed, not done: short subjects plus trailers (`Idea:`, `Idea-status:`, `Confidence:`, `Verified:`), one issue per idea, one pull request per run merged with a merge commit, a `v5` tag, and a commit-msg hook so the rules are checked and not only requested. Details in section 10 of the report.
+
+## What the day after the run showed (2026-12-03)
+
+- **Two misunderstandings, both caught by Stephen and both cheap to undo.** "Open a pull request and accept" led to a change of the `/get-lucky` prompt that was withdrawn and reverted (no effect on `main`). An unlettered answer "q1. b" was recorded as an assumption marked "to confirm" and later withdrawn in one commit. The risk had moved from untested code to ambiguous instructions.
+- **Practical rule:** record an ambiguous answer as open until it is confirmed, and read back any request that changes what a prompt may do to `main`.
+- **Cost of the day:** about 5.2 USD and 68 API calls for about 20 messages, no code.
+
 ## Conclusion
 
 1. **Free running works for well-bounded work.** With a ranked list, rules in the repo and a check suite, 12 of 13 ideas were built (9 fully) in 40 minutes for about a sixth of the budget, and the checks were green at the end.
@@ -64,4 +76,5 @@ Stephen added 10 comments (31 to 41) and 9 ideas (13 to 22), none built yet. Fiv
 3. **The result is a better base, not a finished product.** The feedback after the run refines it (layout, placement, labels) and does not reject it. That is the outcome a good first pass should have.
 4. **Trust the logs, not the self-report.** Cost, confidence and "verified" claims must come from the git history, the session logs and the checks.
 5. **On the end goal: iteration is cheap on the machine side and not yet cheap on the person side.** An idea goes in with one message and a minute; a list of 13 is built in under an hour. The remaining cost is checking in a browser and taking decisions, and nothing in this run reduced it. The next step to test is a cheaper way for the person to check (for example, a browser check run by Claude, or a short list of "look at this" items per idea) and a control run on the slow path.
-6. **Next time**: count cost from the logs during the run, require an independent review for every idea that touches `/api/run` or the consoles, and say what to do when another run is editing the same files.
+6. **Mistakes in instructions, not in code, were the risk on the second day.** Marking decisions as assumptions made them cheap to withdraw; confirming ambiguous answers before recording them would make them free.
+7. **Next time**: count cost from the logs during the run, require an independent review for every idea that touches `/api/run` or the consoles, and say what to do when another run is editing the same files.
