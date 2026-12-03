@@ -4,6 +4,8 @@ Branch `stephen_get_lucky`, run of 2026-12-02 (about 40 minutes), report written
 
 ## 1. The experiment and its three questions
 
+**Origin and end goal.** The repo started as a vibe-coding experiment by Ton. Stephen took it, ran through the demo, and dumped comments and ideas about what works, what does not and what could be improved from their own experience. Claude's way of implementing ideas was changed (rules in `CLAUDE.md`: an ideas file, one plan per idea, a maturity level, questions answered before building below High maturity), and then Claude was left to run freely over the whole list. The end goal is to learn how much effort it takes to iterate from one idea to the next without spending much time, both for the person (putting an idea in, checking the result) and for Claude (building it). Section 9 answers that.
+
 **Setup.** CloudNativePG Studio is a GUI-driven CloudNativePG demo on a local kind cluster (Python standard library server, plain JavaScript page). Stephen used it, wrote 31 comments, and Claude turned them (plus a study of a sibling demo) into 13 ideas with a build order. Then the saved prompt `/get-lucky` (`.claude/commands/get-lucky.md`) let Claude work alone: never ask questions, log every assumption with a confidence, a budget of 150 USD, Sonnet at most, one commit per idea, a separate refactor commit, and a final report.
 
 **Questions Stephen asked.**
@@ -153,3 +155,17 @@ Of 13 ideas: 9 implemented (1, 2, 3, 4, 5, 8, 9, 10, 12), 3 implemented in part 
 - **No bug report among the new items.** None of the ten reports a broken step, a stale page or a failed Reset. This is weak evidence: it may mean the built features work, or only that Stephen has not run them yet. The run's own list of what was not exercised in a browser still stands.
 - **The center of gravity moved to the Live graph.** Five of the nine new ideas (16, 17, 20, 21 and part of 19) are about layout and readability of the graph, where the first 13 were mostly about correctness and setup. That is what a presenter asks for once the basics work.
 - **Backlog growth:** ideas +69 percent and comments +32 percent in the day after a run that built 12 of the 13 (9 of them fully).
+
+## 9. Effort to iterate from one idea to the next
+
+| Stage | Person's effort | Claude's effort | Measured? |
+| :-- | :-- | :-- | :-- |
+| Put an idea in | One short message of 1 to 4 lines | 1 to 2 minutes to read the related code, write the idea with facts, open questions and related ideas, and commit. Ideas 14 to 22 came in 7 messages and each was committed 1 to 2 minutes after its message | Yes, from message and commit times; the cost of this stage was not separated |
+| Build the whole list | 3 messages (save the prompt, "go, budget 150", "1") | About 40 minutes and about 23 USD for 12 ideas, an average of about 3 minutes and about 2 USD per idea built (ideas differ a lot in size) | Yes |
+| Check the result | Not measured; still needed for a real browser check and for the decisions the run could not make | Screenshots and live runs of part of the steps | No |
+
+**Reading.** On the machine side iteration is cheap: an idea goes in with one message and about a minute, and a list of 13 was built in under an hour. On the person side the cost that remains is checking and deciding, and this run did not reduce it. The deferred ideas are the ones that need exactly that.
+
+**What was not tested.** There is no control run on the slow path of `CLAUDE.md` (one idea at a time, questions answered by the person, plan at High maturity before building). The run shows that free running is fast and cheap, not that it is as good. It replaced questions to the person by logged assumptions, and each assumption is a risk the person did not weigh.
+
+**Next experiments.** A browser check run by Claude (or a short "look at this" list per idea) to cut the person's checking time; one idea built on the slow path for comparison; and building ideas 16, 20 and 21 (the graph layout), which share the same code, to see whether a connected group costs less per idea than the first 13.

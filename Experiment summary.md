@@ -2,9 +2,13 @@
 
 Branch `stephen_get_lucky`, run of 2026-12-02, summary of 2026-12-03. The long version, with every table and the evidence, is `Experiment report.md`.
 
-## The question
+## Context and the question
 
-If Claude is given a list of improvement ideas and left to run without asking anything, which ideas does it pick, how much does it improve the demo, and how refined is the result?
+**Origin.** The repo started as a vibe-coding experiment by Ton: a CloudNativePG demo built with an AI assistant. Stephen took it, ran through the whole demo, and dumped comments and ideas about what works, what does not and what could be improved from their own experience (31 comments, turned into 13 ideas). Claude's way of implementing ideas was also changed: rules in `CLAUDE.md` (an ideas file, one plan per idea, a maturity level, a questioning round before building anything below High maturity). Then Claude was left to run freely over the whole list, to see the result.
+
+**The end goal.** How much effort does it take to iterate from one idea to the next without spending much time? That means two things: what it costs a person to put an idea in, and what it costs (time, money, attention) to get it implemented and checked.
+
+**Sub-questions.** Which ideas does Claude pick when left alone, how much did the demo improve, and how refined is the result?
 
 ## What was run
 
@@ -37,6 +41,18 @@ If Claude is given a list of improvement ideas and left to run without asking an
 - **Whether it is better to present.** One person looked at screenshots of one tab. The Reset dialog, console Minimize, click-to-edit, tab 7 and steps 5.4 and 6.4 were never exercised in a browser.
 - **Whether the self-reported numbers can be trusted.** The cost estimate was off by 3.5 times and the "confidence" labels are opinions. The git history and session logs were the reliable source.
 
+## Effort to iterate from one idea to the next
+
+| Stage | Person's effort | Claude's effort | Measured? |
+| :-- | :-- | :-- | :-- |
+| Put an idea in | One short message of 1 to 4 lines, no structure needed | 1 to 2 minutes to read the code it touches, write the idea with facts, the open questions and a link to related ideas, and commit (7 messages, 9 ideas, 2026-12-03: each was committed 1 to 2 minutes after the message) | Yes, from message and commit times; cost of this stage was not separated |
+| Build the whole list | 3 messages: save the prompt, "go, budget 150", "1" (take over a second run) | About 40 minutes and about 23 USD for 12 ideas: on average about 3 minutes and about 2 USD per idea built (an average, the ideas differ a lot in size) | Yes, from git and the session logs |
+| Check the result | Not measured. This is where the person is still needed: a look in a real browser, the decisions the run could not make (17 to 18, the editor, Prometheus), the stale-page bug | Screenshots and live runs of part of the steps | No |
+
+**Reading.** Capturing an idea costs about a minute of Claude and seconds of the person, and building a list of 13 cost about 40 minutes. What the experiment did not shorten is the person's checking and deciding. The ideas that stayed unbuilt are the ones that need exactly that.
+
+**What was not tested.** There is no control run. Nobody compared this free run with the slow path in `CLAUDE.md` (one idea at a time, questions answered by the person first, plan raised to High before building). So the experiment shows that free running is fast and cheap, not that it is as good as the slow path. Part of the speed comes from replacing the questions to the person by logged assumptions, and each assumption is a risk that was not weighed by the person.
+
 ## After the run
 
 Stephen added 10 comments (31 to 41) and 9 ideas (13 to 22), none built yet. Five of the comments react to what is now on screen (placement of the machine chips, writer and pooler as pods, backups in the object store, the restore arrow), one placement was wrong (machine chips belong in a footer), and the RustFS link was called great. None of the ten reports a broken step. The focus moved from correctness and setup to layout and readability of the Live graph.
@@ -47,4 +63,5 @@ Stephen added 10 comments (31 to 41) and 9 ideas (13 to 22), none built yet. Fiv
 2. **It cannot replace looking.** The parts that needed a person are exactly the unproven ones, and the experiment left them unproven.
 3. **The result is a better base, not a finished product.** The feedback after the run refines it (layout, placement, labels) and does not reject it. That is the outcome a good first pass should have.
 4. **Trust the logs, not the self-report.** Cost, confidence and "verified" claims must come from the git history, the session logs and the checks.
-5. **Next time**: count cost from the logs during the run, require an independent review for every idea that touches `/api/run` or the consoles, and say what to do when another run is editing the same files.
+5. **On the end goal: iteration is cheap on the machine side and not yet cheap on the person side.** An idea goes in with one message and a minute; a list of 13 is built in under an hour. The remaining cost is checking in a browser and taking decisions, and nothing in this run reduced it. The next step to test is a cheaper way for the person to check (for example, a browser check run by Claude, or a short list of "look at this" items per idea) and a control run on the slow path.
+6. **Next time**: count cost from the logs during the run, require an independent review for every idea that touches `/api/run` or the consoles, and say what to do when another run is editing the same files.
