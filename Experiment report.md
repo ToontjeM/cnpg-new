@@ -119,3 +119,37 @@ Of 13 ideas: 9 implemented (1, 2, 3, 4, 5, 8, 9, 10, 12), 3 implemented in part 
 - Stephen's comments and the findings: `COMMENTS.md`
 - The prompt: `.claude/commands/get-lucky.md`
 - The checks: `python3 app/check.py` and `node app/tests/render_check.js`
+
+## 8. Status after the run: what Stephen added afterwards (2026-12-03)
+
+| | At the start of `/get-lucky` | Now | Change |
+| :-- | :-- | :-- | :-- |
+| Comments (`COMMENTS.md`) | 31 (#1 to #31) | 41 (#1 to #41) | +10 |
+| Ideas (`Ideas for improvement.md`) | 13 | 22 | +9 (one, idea 15, is merged into idea 6, so 8 separate new pieces of work) |
+| Model used by the run | | `claude-sonnet-5-5` on every one of the 194 API calls (main session, review agents, the earlier terminal run); no Opus, no Haiku | |
+| Time of the run | | About 40 minutes | |
+| Cost of the run | | About 23 USD (approximate, see section 5) of the 150 USD budget | |
+
+**Outcome of the 13 starting ideas:** 9 implemented, 3 implemented in part (6, 7, 13), 1 deferred (11). None is built from the 9 new ideas.
+
+**The nine new ideas.** Ideas 14 and 15 have no comment number; ideas 16 to 22 come from comments #32 to #41.
+
+| Idea | Summary | Comment | Size | Related to the run's work |
+| :-- | :-- | :-- | :-- | :-- |
+| 14 Intro picture is an animation | Label the architecture picture on tab 00 as an illustration, and point to the Live panel as the real, live version | none | S | Not related |
+| 15 YAML file and an editor under the command box | The `apply` command calls a YAML file; an editor right under the command box shows and edits it. Merged into idea 6, stage 3 | none | merged | The stage the run deferred |
+| 16 Graph layout, round 2 | Laptop and VM chips in a page footer, app-writer and pooler drawn as pods, one vertical stack (writer or reader, pooler, services rw, ro, r) | #32 #33 #34 | M | Reacts to the machine chips and the writer pill built in the run |
+| 17 Backups in the object store | The S3 box lists the base backups; a restore shows that it reads `pg-main`'s backups from the same bucket | #35 #36 | M | Reacts to the backup table and the restore arrow |
+| 18 AI helper in the console | Suggests commands to inspect the cluster; decided: an API key, kept out of the tracked `config.env` (answer read from "q1. b", to confirm) | #37 | L | New |
+| 19 Workload tab | A tab next to Kubernetes events with the writer and reader log and totals of retries, failures and time disconnected | #38 | M | Builds on idea 8's counters |
+| 20 Namespaces in the graph | The main cluster's namespace always framed; the others as small chips in the Platform frame that open on click, with minimize and hide icons | #39 | M to L | New |
+| 21 Expand gives space, not a zoom | Nodes keep their size when expanded, the layout rearranges for the width, optional pop-out window | #40 | M to L | Reacts to the Expand button |
+| 22 Reset in parts | A drop-down on Reset to go back to the start of a chosen tab | #41 | M | Extends idea 9, built in the run |
+
+**What the new comments say about the final product.**
+
+- **They refine, they do not reject.** Five of the ten new comments (#32 to #36) react to what is on the screen after the run: the machine chips, the writer and pooler pills, the backup table, the restore arrow. Stephen kept the RustFS console link ("great").
+- **One placement was wrong.** The run put the laptop and VM chips in the Platform frame; Stephen wants them in a footer (#32).
+- **No bug report among the new items.** None of the ten reports a broken step, a stale page or a failed Reset. This is weak evidence: it may mean the built features work, or only that Stephen has not run them yet. The run's own list of what was not exercised in a browser still stands.
+- **The center of gravity moved to the Live graph.** Five of the nine new ideas (16, 17, 20, 21 and part of 19) are about layout and readability of the graph, where the first 13 were mostly about correctness and setup. That is what a presenter asks for once the basics work.
+- **Backlog growth:** ideas +69 percent and comments +32 percent in the day after a run that built 12 of the 13 (9 of them fully).
