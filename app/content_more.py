@@ -151,7 +151,8 @@ kubectl get pods -l cnpg.io/cluster=pg-main -o custom-columns='NAME:.metadata.na
                         "for the new major too. PostGIS has a @PG_TO_MAJOR@ build, TimescaleDB has none yet, so the next step cannot run with TimescaleDB in place. "
                         "This step undoes tab 3: drop the table that depends on TimescaleDB, let a <code>Database</code> resource drop both extensions "
                         "(<code>ensure: absent</code>), then remove the extension images from the <code>Cluster</code> (<code>null</code> deletes a field in a merge patch). "
-                        "It is a rolling update again. If you skipped tab 3, it changes nothing.",
+                        "It is a rolling update again. <code>max_locks_per_transaction</code> stays at 128 on purpose: a replica refuses to start with a lower value than its primary has, "
+                        "and the primary still runs with 128 until it restarts. If you skipped tab 3, this step changes nothing.",
                  "cmd": """kubectl cnpg psql pg-main -- -d app -c "DROP TABLE IF EXISTS sensor"        # an extension cannot be dropped while a table uses it
 
 kubectl apply -f - <<'EOF'
@@ -169,7 +170,7 @@ EOF
 until [ "$(kubectl get database pg-main-app-db -o jsonpath='{.status.extensions[?(@.applied==true)].name}')" = "timescaledb postgis" ]; do sleep 1; done
 kubectl delete database pg-main-app-db
 
-kubectl patch cluster pg-main --type merge -p '{"spec":{"postgresql":{"extensions":null,"shared_preload_libraries":null,"parameters":{"timescaledb.telemetry_level":null,"max_locks_per_transaction":null}}}}'
+kubectl patch cluster pg-main --type merge -p '{"spec":{"postgresql":{"extensions":null,"shared_preload_libraries":null,"parameters":{"timescaledb.telemetry_level":null}}}}'
 
 sleep 5
 """ + SETTLE + """
