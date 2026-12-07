@@ -103,7 +103,8 @@ const Live = (() => {
       else if (!p.ready) lines.push(p.deleting ? "shutting down" : p.status || "starting");
       // restarts get one line: a fourth line would run into the PVC row at the bottom of the box
       const extra = [];
-      if (p.restarts) extra.push(`${p.restarts} restart${p.restarts > 1 ? "s" : ""}`);
+      if (p.ext && p.ext.length) extra.push("+ " + p.ext.map((e) => e.replace(/-oss$/, "")).join(", "));   // image-volume extensions mounted in this pod (this line wins over restarts: the card has room for three lines)
+      else if (p.restarts) extra.push(`${p.restarts} restart${p.restarts > 1 ? "s" : ""}`);
       if (extra.length) lines.push(extra.join(" · "));
     }
     const dot = p.ready ? GREEN : p.deleting || s.stroke === CORAL ? CORAL : GOLD;

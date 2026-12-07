@@ -101,7 +101,7 @@ function introPage() {
       h("div", { class: "bar" }),
       h("div", { class: "eyebrow", style: "color:var(--mist)" }, "EDB Postgres AI · CloudNativePG"),
       h("h1", { style: "margin-top:12px" }, "Postgres on Kubernetes,", h("br"), "run like a service"),
-      h("p", { class: "lede" }, "A hands-on walk-through. Install the operator, deploy a cluster, break it on purpose, back it up to S3 with Barman Cloud " +
+      h("p", { class: "lede" }, "A hands-on walk-through. Install the operator, deploy a cluster, add PostGIS and TimescaleDB to it, break it on purpose, back it up to S3 with Barman Cloud " +
         "and Klio, go back in time, and upgrade it without downtime. Every step is a real command you can read, edit and run, " +
         "while the Live cluster panel shows what Kubernetes does about it."),
       h("div", { class: "cta" },

@@ -82,15 +82,15 @@ class Proxy:
         base = self.ensure()
         if not base:
             raise ConnectionError("no kube proxy")
-        for attempt in (1, 2):
+        for attempt in (1, 2, 3):
             try:
                 with urllib.request.urlopen(base + path, timeout=timeout) as r:
                     return json.loads(r.read())
             except urllib.error.HTTPError as e:
                 if e.code in (403, 404):
                     return {"items": []}    # CRD not installed yet (or no access): nothing to list
-                if e.code >= 500 and attempt == 1:
-                    time.sleep(0.3)         # the API server answers 5xx for a moment while CRDs are re-created: try once more
+                if (e.code >= 500 or e.code == 429) and attempt < 3:
+                    time.sleep(0.3 * attempt)   # 5xx while CRDs are re-created, 429 while the API server is flooded by an operator install: try again
                     continue
                 raise
 
@@ -259,6 +259,7 @@ def build_state():
     sched_j = g("/apis/postgresql.cnpg.io/v1/scheduledbackups")["items"]
     poolers_j = g("/apis/postgresql.cnpg.io/v1/poolers")["items"]
     catalogs_j = g("/apis/postgresql.cnpg.io/v1/clusterimagecatalogs")["items"]
+    databases_j = g("/apis/postgresql.cnpg.io/v1/databases")["items"]
     stores_j = g("/apis/barmancloud.cnpg.io/v1/objectstores")["items"]
     servers_j = g("/apis/klio.cnpg.io/v1alpha1/servers")["items"]
     pcfg_j = g("/apis/klio.cnpg.io/v1alpha1/pluginconfigurations")["items"]
@@ -318,6 +319,7 @@ def build_state():
                      "status": status, "kind": kind, "sub": lab_kind, "cluster": lab.get("cnpg.io/cluster", ""), "pooler": lab.get("cnpg.io/poolerName", ""),
                      "role": lab.get("cnpg.io/instanceRole", ""), "job": lab.get("cnpg.io/jobRole", ""), "image": tag_of(img),
                      "restarts": sum(c.get("restartCount", 0) for c in cs), "sidecars": sidecars,
+                     "ext": [v["name"].removeprefix("ext-") for v in sp.get("volumes", []) if v.get("image") and v["name"].startswith("ext-")] if kind == "pg" else [],   # extensions mounted as image volumes
                      "created": md.get("creationTimestamp", "")})
 
     pvcs = [{"ns": v["metadata"]["namespace"], "name": v["metadata"]["name"], "cluster": v["metadata"].get("labels", {}).get("cnpg.io/cluster", ""),
@@ -361,6 +363,7 @@ def build_state():
             "wal": pr["lsn"] if pr else "", "tl": pr["tl"] if pr else None, "rows": int(pr["rows"]) if pr else None,
             "repl": pr["repl"] if pr else [], "arch": pr["arch"] if pr else None,
             "ver": pr["ver"].split(" ")[0] if pr else "",
+            "ext": [e["name"] for e in (sp.get("postgresql") or {}).get("extensions") or []],   # image-volume extensions the spec asks for
         })
 
     backups = [{"ns": b["metadata"]["namespace"], "name": b["metadata"]["name"], "cluster": b["spec"]["cluster"]["name"],
@@ -384,12 +387,16 @@ def build_state():
              "servers": {x["name"] for x in servers}, "deployments": {k.split("/")[1] for k, v in dep_ok.items() if v}, "secrets": {x["metadata"]["name"] for x in secrets_j}, "klio_secrets": {x["metadata"]["name"] for x in ksecrets_j},
              "certs_ready": {x["metadata"]["name"] for x in certs_j if any(c["type"] == "Ready" and c["status"] == "True" for c in x.get("status", {}).get("conditions", []))},
              "services": {x["metadata"]["name"] for x in svcs_j}}
+    # extensions the Database resources have created inside each cluster (CREATE EXTENSION, done by the operator)
+    dbext = {}
+    for d in databases_j:
+        dbext.setdefault(d["spec"]["cluster"]["name"], set()).update(e["name"] for e in d.get("status", {}).get("extensions") or [] if e.get("applied"))
     state = {"connected": True, "t": time.time(), "nodes": nodes, "pods": pods, "pvcs": pvcs, "clusters": clusters, "backups": backups,
              "scheduled": sorted(names["sched"]), "poolers": poolers, "servers": servers, "ops": ops,
              "catalog": sorted(names["catalogs"]), "stores": store_chips(stores_j),
              "writer": writer.view(WRITER, time.monotonic()),
              "events": kube_stats.event_rows(events_j, kube_stats.started_at(deploys_j, "cnpg-system", "cnpg-controller-manager")),
-             "leftovers": bool(servers) or bool(names["secrets"] & {"klio-server-tls", "klio-dr-tls", "klio-server-ca"}), "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
+             "leftovers": bool(servers) or bool(names["secrets"] & {"klio-server-tls", "klio-dr-tls", "klio-server-ca"}), "dbext": {k: sorted(v) for k, v in dbext.items()}, "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
              "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": RUSTFS_PORT},
              "logins": {"s3": [ENV.get("S3_USER", ""), ENV.get("S3_PASSWORD", "")], "app": ["app", content.PG_APP_PASSWORD], "superuser": ["postgres", content.PG_SUPERUSER_PASSWORD]}}
     state["done"] = content.evaluate_done(state)

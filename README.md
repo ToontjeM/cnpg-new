@@ -19,11 +19,12 @@ open http://localhost:8090
 | 00 Intro | The story, the architecture, environment checks | **Reset the demo** |
 | 01 Platform | Install the operator, the Barman Cloud plugin and an image catalog | `kubectl cnpg`, `ClusterImageCatalog`, CRDs |
 | 02 Cluster | A 3-instance cluster from one manifest | replicas, quorum sync replication, the -rw/-ro/-r services, NodePort, scale out and in, PgBouncer `Pooler`, metrics, a writer application |
-| 03 Backup | WAL archive plus base backups in S3 | `ObjectStore`, `Backup`, `ScheduledBackup`, recoverability window |
-| 04 Recovery | Restore and time travel | `bootstrap.recovery`, `recoveryTarget.targetTime` |
-| 05 Availability | Break it and watch it heal | failover (pod and volume deleted), switchover, rolling restart, fencing, hibernation |
-| 06 Upgrades | Three kinds of upgrade | minor update via the catalog, in-place major upgrade 16 to 17, operator upgrade |
-| 07 Klio | A backup server instead of a bucket | Klio operator, mTLS, shared server on a reserved node, dedup growth, PITR, RPO comparison against Barman, Tier 2 recovery with a DR server |
+| 03 Extensions | PostGIS and TimescaleDB added to the Postgres pods without building an image | image volumes (`postgresql.extensions`), `extension_control_path`, the `Database` resource, a rolling update that mounts the extension images ([postgres-extensions-containers](https://github.com/cloudnative-pg/postgres-extensions-containers)). Runs on `pg-main`, which is PostgreSQL 18 for this reason (PostGIS 3.6.4 and TimescaleDB 2.31.0 are pinned to work with the 18.6 the demo starts on) |
+| 04 Backup | WAL archive plus base backups in S3 | `ObjectStore`, `Backup`, `ScheduledBackup`, recoverability window |
+| 05 Recovery | Restore and time travel | `bootstrap.recovery`, `recoveryTarget.targetTime` |
+| 06 Availability | Break it and watch it heal | failover (pod and volume deleted), switchover, rolling restart, fencing, hibernation |
+| 07 Upgrades | Three kinds of upgrade | minor update via the catalog, in-place major upgrade 18 to 19 (after taking the extensions out: extension images are built per major), operator upgrade |
+| 08 Klio | A backup server instead of a bucket | Klio operator, mTLS, shared server on a reserved node, dedup growth, PITR, RPO comparison against Barman, Tier 2 recovery with a DR server |
 
 The tab and step order follows the numbered scripts of that earlier demo (historical: the folder it lived in could not be found, so the mapping below cannot be checked against the scripts): install (01-05), status and data (06-07), backup (08-09), restore and PITR (12, 16-19), failover and scale (13-15), fencing and hibernation (30-33), upgrades (10-11, 41). Where a better way to show the same thing existed, it was used instead:
 
@@ -32,11 +33,12 @@ The tab and step order follows the numbered scripts of that earlier demo (histor
 | `00_provision.sh`, MinIO in a side container | `00-provision.sh`: kind with 3 PostgreSQL nodes plus 1 reserved for Klio, RustFS (S3 with TLS) inside the cluster |
 | `01`-`04` plugin, operator, check, config files | tab 01, with the manifests visible in each step |
 | `05`, `05b`, `06` cluster and status | tab 02: one cluster, `kubectl cnpg status`, a live writer instead of `app.sh` |
-| `08`, `09`, `12`, `16`-`19` | tabs 03 and 04. PITR reads its target time from the data instead of a hand-edited `restore.yaml` |
-| `13`-`15`, `30`-`33` | tabs 02 and 05 |
-| `10`, `11`, `41` | tab 06 |
+| `08`, `09`, `12`, `16`-`19` | tabs 04 and 05. PITR reads its target time from the data instead of a hand-edited `restore.yaml` |
+| `13`-`15`, `30`-`33` | tabs 02 and 06 |
+| `10`, `11`, `41` | tab 07 |
+| (new, no original script) | tab 03: extensions as image volumes |
 | `20`-`24` (13 to 14 via import), EPAS, `dashboard_install.sh`, Grafana and Loki | not rebuilt. The in-place major upgrade replaces the import path. EPAS needs EDB image pull credentials. Metrics are shown from the exporter in step 2.9 |
-| the separate `../klio` scripts | tab 07, with the interesting parts of its acts 1 to 7 as steps |
+| the separate `../klio` scripts | tab 08, with the interesting parts of its acts 1 to 7 as steps |
 
 ## Architecture
 
@@ -77,25 +79,26 @@ flowchart LR
 
 ## Prerequisites
 
-* Docker (about 8 GB free for images, 6 GB RAM for the kind nodes), `kind`, `kubectl`, `helm`, `python3`, `openssl`; optional: `age` (`brew install age`), only for the Klio tab (without it provisioning skips the Klio key, warns, and step 7.1 stays blocked until you install `age` and run `./00-provision.sh` again)
+* Docker (about 8 GB free for images, 6 GB RAM for the kind nodes), `kind`, `kubectl`, `helm`, `python3`, `openssl`; optional: `age` (`brew install age`), only for the Klio tab (without it provisioning skips the Klio key, warns, and step 8.1 stays blocked until you install `age` and run `./00-provision.sh` again)
 * The `kubectl cnpg` plugin (step 1.2 shows how to install it)
-* Internet access: GitHub (operator and plugin manifests, the RustFS sample), `ghcr.io` (PostgreSQL, Klio and plugin images), Docker Hub (`amazon/aws-cli`)
+* Internet access: GitHub (operator and plugin manifests, the RustFS sample), `ghcr.io` (PostgreSQL, Klio and plugin images), Docker Hub (`amazon/aws-cli`); tab 03 needs Kubernetes 1.33 or newer with image volumes (the kind node image of a current `kind` has them)
 * Optional: `psql` on the host, to use the NodePort `localhost:15432` yourself (step 2.3 mentions it)
 
 For development only: `node` (already needed for `node --check`) runs `node app/tests/render_check.js`, and `python3 app/check.py` needs nothing else.
 
 Works natively on Apple Silicon and x86. No EDB subscription token is needed: this uses the community operator and images.
 
-## Demo flow (about 45 minutes, plus waiting)
+## Demo flow (about 50 minutes, plus waiting)
 
 1. **Intro**: the story and the picture. Expand the Live cluster panel once so everybody knows what to look at.
 2. **Platform** (5 min): install the operator and the plugin live. Show the CRDs.
 3. **Cluster** (10 min): deploy `pg-main`, watch the primary and replicas appear. `kubectl cnpg status`. Load data and show the replicas hold the same rows. Start the writer. Scale to 4 and back to 3. Add a pooler.
-4. **Backup** (5 min): WAL archive, a backup (the red line in the panel), the bucket layout, the recovery window.
-5. **Recovery** (8 min): restore into a new cluster, then the PITR story: two orders, a `DELETE` without `WHERE`, travel back.
-6. **Availability** (8 min): kill the primary and its volume while the writer runs. Switchover, rolling restart, fence a replica, hibernate and wake.
-7. **Upgrades** (8 min): minor update (tags flip one pod at a time), then 16 to 17 in place.
-8. **Klio** (15 min, optional): install, certificates, server on the reserved node, two identical clusters, dedup growth, RPO comparison, Tier 2 recovery. Say that Klio is **experimental**.
+4. **Extensions** (7 min): on `pg-main` (PostgreSQL 18), show that PostGIS is missing, add it as an image volume (a rolling update, the `+ postgis` line appears on each pod), create it with a `Database` resource and measure a distance. Then TimescaleDB: it also needs `shared_preload_libraries`, so Postgres restarts. Make a hypertable.
+5. **Backup** (5 min): WAL archive, a backup (the red line in the panel), the bucket layout, the recovery window.
+6. **Recovery** (8 min): restore into a new cluster, then the PITR story: two orders, a `DELETE` without `WHERE`, travel back.
+7. **Availability** (8 min): kill the primary and its volume while the writer runs. Switchover, rolling restart, fence a replica, hibernate and wake.
+8. **Upgrades** (8 min): minor update (tags flip one pod at a time), take the extensions out, then 18 to 19 in place.
+9. **Klio** (15 min, optional): install, certificates, server on the reserved node, two identical clusters, dedup growth, RPO comparison, Tier 2 recovery. Say that Klio is **experimental**.
 
 Some steps are destructive on purpose and marked in red. Use **Reset the demo** on the Intro tab to start over (about 2 minutes), or `./99-deprovision.sh && ./00-provision.sh`.
 
@@ -130,7 +133,7 @@ state/, keys/      generated, git-ignored (kubeconfig, UI log, Age key pair)
 ## Troubleshooting
 
 * **The UI says "kind cluster unreachable"**: `./00-provision.sh` creates `state/kubeconfig`. Re-run it, it is safe to repeat.
-* **A restore waits and its job pod errors with "WAL not found"**: the base backup is only restorable once the WAL segment that ends it is archived. Steps 3.2 and 4.1 close the segment and wait for it. If you restore by hand right after a backup, do the same: `select pg_switch_wal()` and wait for `pg_stat_archiver`.
+* **A restore waits and its job pod errors with "WAL not found"**: the base backup is only restorable once the WAL segment that ends it is archived. Steps 4.2 and 5.1 close the segment and wait for it. If you restore by hand right after a backup, do the same: `select pg_switch_wal()` and wait for `pg_stat_archiver`.
 * **Backups from a replica take 5 minutes** on a quiet cluster: they wait for `archive_timeout`. The steps use `target: primary`.
 * **Klio is experimental** (v0.0.20 here). It is pinned in `config.env`.
 * The UI log is `state/ui.log`.

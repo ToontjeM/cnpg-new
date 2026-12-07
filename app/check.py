@@ -22,7 +22,7 @@ REQUIRED = {"id", "title", "why", "cmd", "what"}
 
 def version_copies():
     """config.env owns the PostgreSQL image tags. Any other source file that types one of them has a copy that will go stale."""
-    tags = [content.PG_FROM_TAG, content.PG_MINOR_TAG, content.PG_TO_TAG]
+    tags = [content.PG_FROM_TAG, content.PG_MINOR_TAG, content.PG_KLIO_TAG]
     skip = {os.path.join(ROOT, "config.env"), os.path.abspath(__file__)}
     files = []
     for d, ext in ((ROOT, (".sh",)), (os.path.join(ROOT, "app"), (".py", ".sh", ".js")), (os.path.join(ROOT, "app", "static"), (".js", ".html")), (os.path.join(ROOT, "manifests"), (".yaml", ".yml"))):

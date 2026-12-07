@@ -36,14 +36,24 @@ def _pg(name):
 PGIMG = CFG.get("PG_REPO", "ghcr.io/cloudnative-pg/postgresql")
 PG_FROM_MAJOR = _pg("PG_FROM_MAJOR")
 PG_FROM_TAG = _pg("PG_FROM_TAG")        # the demo starts here
-PG_MINOR_TAG = _pg("PG_MINOR_TAG")      # step 6.1: minor update of the starting major
-PG_TO_MAJOR = _pg("PG_TO_MAJOR")          # step 6.2: major upgrade target (the Klio tab follows it)
+PG_MINOR_TAG = _pg("PG_MINOR_TAG")      # step 7.1: minor update of the starting major
+PG_TO_MAJOR = _pg("PG_TO_MAJOR")          # step 7.3: major upgrade target
 PG_TO_TAG = _pg("PG_TO_TAG")
+PG_KLIO_MAJOR = _pg("PG_KLIO_MAJOR")          # the Klio tab stays on its own major
+PG_KLIO_TAG = _pg("PG_KLIO_TAG")
+EXT_SUFFIX = _pg("EXT_SUFFIX")
+EXT_REGISTRY = _pg("EXT_REGISTRY")
+POSTGIS_VERSION = _pg("POSTGIS_VERSION")
+TIMESCALEDB_VERSION = _pg("TIMESCALEDB_VERSION")
+POSTGIS_IMAGE = f"{EXT_REGISTRY}/postgis-extension:{POSTGIS_VERSION}-{EXT_SUFFIX}"
+TIMESCALEDB_IMAGE = f"{EXT_REGISTRY}/timescaledb-oss:{TIMESCALEDB_VERSION}-{EXT_SUFFIX}"
 PG_APP_PASSWORD = _pg("PG_APP_PASSWORD")              # the logins of pg-main: config.env owns them, step 2.1 and the Intro page take them from here
 PG_SUPERUSER_PASSWORD = _pg("PG_SUPERUSER_PASSWORD")
 # Step text writes versions as @PG_..@ tokens; all_tabs() fills them from config.env, the one place that owns them.
 TOKENS = {"@PG_REPO@": PGIMG, "@PG_FROM_MAJOR@": PG_FROM_MAJOR, "@PG_FROM_TAG@": PG_FROM_TAG, "@PG_MINOR_TAG@": PG_MINOR_TAG,
-          "@PG_TO_MAJOR@": PG_TO_MAJOR, "@PG_TO_TAG@": PG_TO_TAG,
+          "@PG_TO_MAJOR@": PG_TO_MAJOR, "@PG_TO_TAG@": PG_TO_TAG, "@PG_KLIO_MAJOR@": PG_KLIO_MAJOR, "@PG_KLIO_TAG@": PG_KLIO_TAG,
+          "@POSTGIS_VERSION@": POSTGIS_VERSION, "@POSTGIS_IMAGE@": POSTGIS_IMAGE,
+          "@TIMESCALEDB_VERSION@": TIMESCALEDB_VERSION, "@TIMESCALEDB_IMAGE@": TIMESCALEDB_IMAGE,
           "@PG_APP_PASSWORD@": PG_APP_PASSWORD, "@PG_SUPERUSER_PASSWORD@": PG_SUPERUSER_PASSWORD}
 DOCS = "https://cloudnative-pg.io/documentation/current"
 
@@ -106,38 +116,41 @@ REQS = {
     "data":      (lambda s: bool(cl(s, "pg-main") and (cl(s, "pg-main")["rows"] or 0) > 1000),
                   "the <code>events</code> table holds no data yet: the upgrade is meant to show that data survives it", "2.4"),
     "app":       (has("deployments", "app-writer"), "the <code>app-writer</code> application is not running", "2.5"),
-    "bkp_main":  (backup_done("pg-main", "barman"), "there is no completed backup of <code>pg-main</code> yet", "3.2"),
-    "restore":   (_cluster_exists("pg-restore"), "there is no <code>pg-restore</code> cluster to remove", "4.1"),
-    "pitr":      (_cluster_exists("pg-pitr"), "there is no <code>pg-pitr</code> cluster to remove", "4.5"),
-    "fenced":    (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["fenced"]), "no instance is fenced", "5.5"),
-    "hibernated": (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["hibernated"]), "<code>pg-main</code> is not hibernated", "5.9"),
+    "ext_gis":   (lambda s: "postgis" in (cl(s, "pg-main") or {}).get("ext", []), "<code>pg-main</code> has no PostGIS extension image yet", "3.2"),
+    "ext_ts":    (lambda s: "timescaledb-oss" in (cl(s, "pg-main") or {}).get("ext", []), "<code>pg-main</code> has no TimescaleDB extension image yet", "3.5"),
+    "bkp_main":  (backup_done("pg-main", "barman"), "there is no completed backup of <code>pg-main</code> yet", "4.2"),
+    "restore":   (_cluster_exists("pg-restore"), "there is no <code>pg-restore</code> cluster to remove", "5.1"),
+    "pitr":      (_cluster_exists("pg-pitr"), "there is no <code>pg-pitr</code> cluster to remove", "5.5"),
+    "fenced":    (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["fenced"]), "no instance is fenced", "6.5"),
+    "hibernated": (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["hibernated"]), "<code>pg-main</code> is not hibernated", "6.9"),
     "klio_key":  (lambda s: {"klio-encryption-key-age", "klio-age-identity"} <= s.get("_names", {}).get("klio_secrets", set()),
                   "the Klio encryption key does not exist. It is made with the encryption tool <code>age</code>, which was not installed when this platform was set up. Install it (<code>brew install age</code>) and set the platform up again", None),
-    "klio_op":   (_ops("klio"), "the Klio operator is not installed", "7.1"),
-    "klio_cert": (lambda s: {"klio-server-tls", "pg-klio-klio-user"} <= s.get("_names", {}).get("certs_ready", set()), "the Klio certificates are not issued", "7.2"),
-    "klio_sec":  (has("secrets", "klio-server-tls"), "the Klio certificates were not copied into the <code>demo</code> namespace", "7.3"),
+    "klio_op":   (_ops("klio"), "the Klio operator is not installed", "8.1"),
+    "klio_cert": (lambda s: {"klio-server-tls", "pg-klio-klio-user"} <= s.get("_names", {}).get("certs_ready", set()), "the Klio certificates are not issued", "8.2"),
+    "klio_sec":  (has("secrets", "klio-server-tls"), "the Klio certificates were not copied into the <code>demo</code> namespace", "8.3"),
     "klio_srv":  (lambda s: any(p["kind"] == "klio" and p["name"].startswith("klio-server") and p["ready"] for p in s.get("pods", [])),
-                  "the Klio server is not running", "7.4"),
-    "klio_dbs":  (lambda s: healthy("pg-klio")(s) and healthy("pg-barman")(s), "<code>pg-klio</code> and <code>pg-barman</code> are not both healthy", "7.5"),
+                  "the Klio server is not running", "8.4"),
+    "klio_dbs":  (lambda s: healthy("pg-klio")(s) and healthy("pg-barman")(s), "<code>pg-klio</code> and <code>pg-barman</code> are not both healthy", "8.5"),
     "klio_data": (lambda s: all(cl(s, n) and (cl(s, n)["rows"] or 0) >= 300000 for n in ("pg-klio", "pg-barman")),
-                  "the comparison clusters do not hold their data yet", "7.6"),
-    "klio_pitr": (_cluster_exists("pg-klio-pitr"), "there is no <code>pg-klio-pitr</code> cluster to remove", "7.10"),
+                  "the comparison clusters do not hold their data yet", "8.6"),
+    "klio_pitr": (_cluster_exists("pg-klio-pitr"), "there is no <code>pg-klio-pitr</code> cluster to remove", "8.10"),
     "klio_rows": (lambda s: all(cl(s, n) and (cl(s, n)["rows"] or 0) >= 300000 for n in ("pg-klio", "pg-barman")),
-                  "the comparison clusters hold no data (the OOPS in 7.10 deleted it)", "7.11"),
-    "klio_bkp":  (lambda s: backup_done("pg-klio", "klio")(s) and backup_done("pg-barman", "barman")(s), "the first backups of both clusters do not exist yet", "7.8"),
+                  "the comparison clusters hold no data (the OOPS in 8.10 deleted it)", "8.11"),
+    "klio_bkp":  (lambda s: backup_done("pg-klio", "klio")(s) and backup_done("pg-barman", "barman")(s), "the first backups of both clusters do not exist yet", "8.8"),
 }
 
 NEEDS = {
     "1.4": ["cnpg"], "1.5": ["cnpg", "certmgr"], "1.6": ["cnpg"],
     "1.7": ["cnpg", "barman"], "2.1": ["cnpg", "barman", "catalog", "store"],
     "2.2": ["main"], "2.3": ["main"], "2.4": ["main"], "2.5": ["main"], "2.6": ["main"], "2.7": ["main4"], "2.8": ["main", "app"], "2.9": ["main"],
-    "3.1": ["main", "store"], "3.2": ["main", "barman", "store"], "3.3": ["bkp_main"], "3.4": ["main", "barman", "store"], "3.5": ["bkp_main"],
-    "4.1": ["main", "bkp_main"], "4.2": ["restore"], "4.3": ["main"], "4.4": ["main"], "4.5": ["main", "bkp_main"], "4.6": ["pitr"],
-    "5.1": ["app"], "5.2": ["main"], "5.3": ["main"], "5.4": ["main"], "5.5": ["main"], "5.6": ["fenced"], "5.7": ["main"], "5.8": ["fenced"], "5.9": ["main"], "5.10": ["hibernated"],
-    "6.1": ["main", "catalog"], "6.2": ["main", "catalog", "data"], "6.3": ["main"], "6.4": ["cnpg"],
-    "7.1": ["cnpg", "klio_key"], "7.2": ["klio_op", "certmgr"], "7.3": ["klio_cert"], "7.4": ["klio_sec"], "7.5": ["klio_srv", "barman", "store", "catalog"],
-    "7.6": ["klio_dbs"], "7.7": ["klio_dbs"], "7.8": ["klio_dbs"], "7.9": ["klio_bkp"], "7.10": ["klio_bkp"], "7.11": ["klio_pitr"], "7.12": ["klio_bkp", "klio_rows"],
-    "7.13": ["klio_srv"], "7.14": ["klio_op", "klio_cert"],
+    "3.1": ["main"], "3.2": ["main"], "3.3": ["main", "ext_gis"], "3.4": ["main", "ext_gis"], "3.5": ["main"], "3.6": ["main", "ext_ts"],
+    "4.1": ["main", "store"], "4.2": ["main", "barman", "store"], "4.3": ["bkp_main"], "4.4": ["main", "barman", "store"], "4.5": ["bkp_main"],
+    "5.1": ["main", "bkp_main"], "5.2": ["restore"], "5.3": ["main"], "5.4": ["main"], "5.5": ["main", "bkp_main"], "5.6": ["pitr"],
+    "6.1": ["app"], "6.2": ["main"], "6.3": ["main"], "6.4": ["main"], "6.5": ["main"], "6.6": ["fenced"], "6.7": ["main"], "6.8": ["fenced"], "6.9": ["main"], "6.10": ["hibernated"],
+    "7.1": ["main", "catalog"], "7.2": ["main"], "7.3": ["main", "catalog", "data"], "7.4": ["main"], "7.5": ["cnpg"],
+    "8.1": ["cnpg", "klio_key"], "8.2": ["klio_op", "certmgr"], "8.3": ["klio_cert"], "8.4": ["klio_sec"], "8.5": ["klio_srv", "barman", "store", "catalog"],
+    "8.6": ["klio_dbs"], "8.7": ["klio_dbs"], "8.8": ["klio_dbs"], "8.9": ["klio_bkp"], "8.10": ["klio_bkp"], "8.11": ["klio_pitr"], "8.12": ["klio_bkp", "klio_rows"],
+    "8.13": ["klio_srv"], "8.14": ["klio_op", "klio_cert"],
 }
 
 
@@ -246,9 +259,9 @@ def tabs():
                         "kubectl rollout status deployment -n cnpg-system barman-cloud --timeout=300s"},
                 {"id": "1.6", "title": "Which Postgres images may run?", "what": "ClusterImageCatalog: major version to image", "done": has("catalogs", "postgresql"),
                  "why": "A <code>ClusterImageCatalog</code> maps a major version to an exact image. Clusters will say <code>major: @PG_FROM_MAJOR@</code>, never an image tag. "
-                        "The images are already loaded into the nodes, so nothing waits for a download.",
+                        "The images are already loaded into the nodes, so nothing waits for a download. The @PG_FROM_MAJOR@ entry is what <code>pg-main</code> runs on, @PG_TO_MAJOR@ is where the Upgrades tab takes it, and @PG_KLIO_MAJOR@ is for the Klio tab, which stays on a version it was tested with.",
                  "cmd": f"kubectl apply -f - <<'EOF'\napiVersion: postgresql.cnpg.io/v1\nkind: ClusterImageCatalog\nmetadata:\n  name: postgresql\nspec:\n  images:\n"
-                        f"  - major: @PG_FROM_MAJOR@\n    image: {PGIMG}:@PG_FROM_TAG@\n  - major: @PG_TO_MAJOR@\n    image: {PGIMG}:@PG_TO_TAG@\nEOF\n\nkubectl get clusterimagecatalog postgresql -o jsonpath='{{range .spec.images[*]}}{{.major}} -> {{.image}}{{\"\\n\"}}{{end}}'",
+                        f"  - major: @PG_FROM_MAJOR@\n    image: {PGIMG}:@PG_FROM_TAG@\n  - major: @PG_TO_MAJOR@\n    image: {PGIMG}:@PG_TO_TAG@\n  - major: @PG_KLIO_MAJOR@\n    image: {PGIMG}:@PG_KLIO_TAG@\nEOF\n\nkubectl get clusterimagecatalog postgresql -o jsonpath='{{range .spec.images[*]}}{{.major}} -> {{.image}}{{\"\\n\"}}{{end}}'",
                  "note": "Note that @PG_FROM_MAJOR@ is on <b>@PG_FROM_TAG@</b>. In the Upgrades tab you move it to @PG_MINOR_TAG@ with one change."},
                 {"id": "1.7", "title": "Where do backups and WAL go?", "what": "ObjectStore (barmancloud.cnpg.io): the S3 destination", "done": has("stores", "barman-store"),
                  "why": "An <code>ObjectStore</code> tells the Barman Cloud plugin which bucket to use. The credentials and the CA of the S3 service are "
@@ -453,7 +466,7 @@ kubectl rollout status deploy/app-writer --timeout=120s""",
         # ═══════════════════════════ 3 · BACKUP ═══════════════════════════
         {
             "id": "backup", "nav": "Backup", "icon": "security",
-            "eyebrow": "Step 3 · Barman Cloud",
+            "eyebrow": "Step 4 · Barman Cloud",
             "title": "Backup: WAL archive plus base backups, in S3",
             "lede": "A backup is two things: a copy of the data files (the base backup) and an unbroken chain of WAL since then. "
                     "Together they let you restore to any moment. The Barman Cloud plugin does both, from a sidecar, to object storage.",
@@ -467,7 +480,7 @@ kubectl rollout status deploy/app-writer --timeout=120s""",
             ],
             "docs": [("Backup", f"{DOCS}/backup/"), ("Barman Cloud plugin", "https://cloudnative-pg.io/plugin-barman-cloud/")],
             "steps": [
-                {"id": "3.1", "title": "Is WAL being archived?", "what": "pg_switch_wal() and pg_stat_archiver",
+                {"id": "4.1", "title": "Is WAL being archived?", "what": "pg_switch_wal() and pg_stat_archiver",
                  "why": "Postgres reports every archived segment in <code>pg_stat_archiver</code>. The cluster also carries a "
                         "<code>ContinuousArchiving</code> condition. Switch the WAL once to make it visible right now.",
                  "cmd": f"""{PSQL_MAIN} -c "select pg_switch_wal()" -c "select pg_sleep(3)" \\
@@ -475,7 +488,7 @@ kubectl rollout status deploy/app-writer --timeout=120s""",
 
 kubectl get cluster pg-main -o jsonpath='{{.status.conditions[?(@.type=="ContinuousArchiving")].message}}'; echo""",
                  "note": "In the <b>Live cluster</b> panel a gold line runs from the primary to S3: that is the WAL archive."},
-                {"id": "3.2", "title": "Take a backup", "what": "Backup resource with the Barman Cloud plugin", "done": backup_done("pg-main", "barman"),
+                {"id": "4.2", "title": "Take a backup", "what": "Backup resource with the Barman Cloud plugin", "done": backup_done("pg-main", "barman"),
                  "why": "A <code>Backup</code> object asks the plugin for a base backup. Online, no downtime. Every run creates a new one (<code>generateName</code>), "
                         "so you can take as many as you like. Watch the red line in the <b>Live cluster</b> panel: that is the base backup on its way to S3.",
                  "note": "The default <code>target</code> is <code>prefer-standby</code>: a replica does the work and the primary is not disturbed. "
@@ -501,11 +514,11 @@ until [ "$(kubectl cnpg psql pg-main -- -d app -Atc "select last_archived_wal >=
 echo "WAL up to $SEG is in the archive"
 
 kubectl get backup"""},
-                {"id": "3.3", "title": "Describe it", "what": "kubectl get backup -o yaml",
+                {"id": "4.3", "title": "Describe it", "what": "kubectl get backup -o yaml",
                  "why": "Where it ran, when it started and stopped, and the begin and end WAL positions that bound the backup.",
                  "cmd": "kubectl get $(kubectl get backup -o name --sort-by=.metadata.creationTimestamp | tail -1) -o yaml | sed -n '/^status:/,$p'",
-                 "note": "This describes the most recent backup. Take more in step 3.2 and run this again to compare."},
-                {"id": "3.4", "title": "Backups on a schedule", "what": "ScheduledBackup (cron) with the plugin", "done": has("sched", "daily-backup"),
+                 "note": "This describes the most recent backup. Take more in step 4.2 and run this again to compare."},
+                {"id": "4.4", "title": "Backups on a schedule", "what": "ScheduledBackup (cron) with the plugin", "done": has("sched", "daily-backup"),
                  "why": "<code>ScheduledBackup</code> takes a backup on a cron schedule (six fields: seconds first). Retention is a property of the "
                         "ObjectStore: <code>30d</code> here.",
                  "cmd": """kubectl apply -f - <<'EOF'
@@ -522,7 +535,7 @@ spec:
 EOF
 
 kubectl get scheduledbackup"""},
-                {"id": "3.5", "title": "What is in the bucket?", "what": "list the bucket directory in the RustFS pod",
+                {"id": "4.5", "title": "What is in the bucket?", "what": "list the bucket directory in the RustFS pod",
                  "why": "The plugin lays out one folder per cluster: <code>base/</code> holds the backups, <code>wals/</code> the archive. "
                         "The ObjectStore status shows the oldest moment you can recover to.",
                  "cmd": "kubectl exec -n default deploy/rustfs -c rustfs -- find /data/barman-bucket/pg-main -maxdepth 2 | sort\n\n"
@@ -534,7 +547,7 @@ kubectl get scheduledbackup"""},
         # ═══════════════════════════ 4 · RECOVERY ═══════════════════════════
         {
             "id": "recovery", "nav": "Recovery", "icon": "runtime",
-            "eyebrow": "Step 4 · Getting it back",
+            "eyebrow": "Step 5 · Getting it back",
             "title": "Recovery: restore, and travel in time",
             "lede": "Recovery never touches the original. You ask for a <i>new</i> cluster that bootstraps from the archive. "
                     "Stop at the end of the WAL, or at the exact second before somebody made a mistake.",
@@ -548,7 +561,7 @@ kubectl get scheduledbackup"""},
             ],
             "docs": [("Recovery", f"{DOCS}/recovery/")],
             "steps": [
-                {"id": "4.1", "title": "Restore the latest state into a new cluster", "what": "Cluster with bootstrap.recovery from the object store", "done": healthy("pg-restore"),
+                {"id": "5.1", "title": "Restore the latest state into a new cluster", "what": "Cluster with bootstrap.recovery from the object store", "done": healthy("pg-restore"),
                  "why": "<code>externalClusters</code> names the source: the Barman Cloud plugin, the ObjectStore and the <code>serverName</code> folder. "
                         "No target means: replay all the WAL there is. Watch the <b>Live cluster</b> panel: a recovery job pod, then the new instance.",
                  "cmd": """SEG=$(kubectl cnpg psql pg-main -- -d app -Atc "select pg_walfile_name(pg_switch_wal())")
@@ -583,10 +596,10 @@ echo "restored:"; kubectl cnpg psql pg-restore -- -d app -Atc "select count(*) |
 echo "original:"; kubectl cnpg psql pg-main    -- -d app -Atc "select count(*) || ' rows in events' from events" """,
                  "note": "The first lines make sure the end of the last backup is in the archive. The restore has fewer rows than the original: rows the writer added after the last archived WAL segment are not in S3 yet. "
                          "That gap is exactly what Klio's WAL streaming closes in the last tab."},
-                {"id": "4.2", "title": "Remove the restored cluster", "what": "kubectl delete cluster pg-restore",
+                {"id": "5.2", "title": "Remove the restored cluster", "what": "kubectl delete cluster pg-restore",
                  "why": "It has served its purpose. Deleting a cluster deletes its pods and volumes.",
                  "cmd": "kubectl delete cluster pg-restore\n\nkubectl get cluster"},
-                {"id": "4.3", "title": "Create something worth recovering", "what": "CREATE TABLE orders and pitr_mark, INSERT two orders",
+                {"id": "5.3", "title": "Create something worth recovering", "what": "CREATE TABLE orders and pitr_mark, INSERT two orders",
                  "why": "Two good orders, five seconds apart. We note the exact time after the second one in a table that nobody will touch. "
                         "That timestamp is where we will travel back to.",
                  "cmd": f"""{PSQL_MAIN} <<'SQL'
@@ -600,7 +613,7 @@ INSERT INTO pitr_mark SELECT clock_timestamp();
 SELECT * FROM orders;
 SELECT ts AS "we will travel back to" FROM pitr_mark;
 SQL"""},
-                {"id": "4.4", "title": "Oops", "what": "DELETE FROM orders, then pg_switch_wal()", "danger": True,
+                {"id": "5.4", "title": "Oops", "what": "DELETE FROM orders, then pg_switch_wal()", "danger": True,
                  "why": "A mistake that every team makes once: a <code>DELETE</code> without a <code>WHERE</code>. "
                         "Then switch the WAL so the segment that holds the mistake is archived too: from here on, the archive knows everything.",
                  "cmd": f"""sleep 5
@@ -611,7 +624,7 @@ SELECT pg_switch_wal();
 SQL
 sleep 8""",
                  "note": "The table is empty on the primary and on every replica. Replication faithfully copied the mistake. Only a backup can undo it."},
-                {"id": "4.5", "title": "Point-in-time recovery", "what": "Cluster with recoveryTarget.targetTime, then a SELECT proof", "done": healthy("pg-pitr"),
+                {"id": "5.5", "title": "Point-in-time recovery", "what": "Cluster with recoveryTarget.targetTime, then a SELECT proof", "done": healthy("pg-pitr"),
                  "why": "Same recipe as before, plus a <code>recoveryTarget</code>. The target time is read from the marker table with a command substitution, "
                         "so what you see below is the manifest that is applied.",
                  "cmd": """TARGET=$(kubectl cnpg psql pg-main -- -d app -Atc "select ts from pitr_mark")
@@ -650,7 +663,7 @@ kubectl cnpg psql pg-pitr -- -d app -Atc "select 'recovered_ok = ' || (count(*) 
 echo "--- pg-main (the original, after the mistake):"
 kubectl cnpg psql pg-main -- -d app -c "select count(*) as orders from orders" """,
                  "note": "<code>recovered_ok = true</code> says it in one line: exactly the two orders, and none written after the target time. The original <code>pg-main</code> has none left. From here you would copy the rows back, or promote the recovered cluster."},
-                {"id": "4.6", "title": "Clean up the recovered cluster", "what": "kubectl delete cluster pg-pitr",
+                {"id": "5.6", "title": "Clean up the recovered cluster", "what": "kubectl delete cluster pg-pitr",
                  "why": "Back to one cluster, and ready for the next tabs.",
                  "cmd": "kubectl delete cluster pg-pitr\n\nkubectl get cluster"},
             ],
@@ -661,6 +674,11 @@ kubectl cnpg psql pg-main -- -d app -c "select count(*) as orders from orders" "
 def tabs_more():
     from content_more import tabs as more
     return more()
+
+
+def tabs_ext():
+    from content_ext import tabs as ext
+    return ext()
 
 
 def fill(x):
@@ -679,7 +697,8 @@ def fill(x):
 
 
 def all_tabs():
-    return fill(tabs() + tabs_more())
+    base = tabs()          # platform, cluster, backup, recovery: the extensions tab goes after the cluster tab
+    return fill(base[:2] + tabs_ext() + base[2:] + tabs_more())
 
 
 def render():

@@ -17,6 +17,7 @@ step "Deleting workloads in namespace $NS_DEMO"
 kubectl -n $NS_DEMO delete deployment --all --ignore-not-found --timeout=120s >/dev/null 2>&1
 if have scheduledbackups.postgresql; then
   kubectl -n $NS_DEMO delete scheduledbackup,backup --all --ignore-not-found --timeout=120s >/dev/null 2>&1
+  have databases.postgresql && kubectl -n $NS_DEMO delete database --all --ignore-not-found --timeout=60s >/dev/null 2>&1
   kubectl -n $NS_DEMO delete pooler --all --ignore-not-found --timeout=120s >/dev/null 2>&1
   echo "  clusters: $(kubectl -n $NS_DEMO get cluster -o name 2>/dev/null | tr '\n' ' ')"
   kubectl -n $NS_DEMO delete cluster --all --ignore-not-found --wait=true --timeout=300s >/dev/null 2>&1 || bad "cluster delete"
