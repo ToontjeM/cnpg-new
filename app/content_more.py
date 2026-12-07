@@ -140,6 +140,8 @@ spec:
   images:
   - major: @PG_FROM_MAJOR@
     image: {PGIMG}:@PG_MINOR_TAG@          # was @PG_FROM_TAG@
+  - major: @PG_TO_MAJOR@
+    image: {PGIMG}:@PG_TO_TAG@
   - major: @PG_KLIO_MAJOR@
     image: {PGIMG}:@PG_KLIO_TAG@
 EOF
