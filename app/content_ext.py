@@ -11,6 +11,12 @@ from content import cl, healthy, PSQL_MAIN, DOCS, SETTLE
 WAIT = "sleep 5\n" + SETTLE
 
 
+# Waits for the two TimescaleDB patches. Both look at the real condition: "every pod is ready" is also true between two pods of a rolling update.
+WAIT_IMAGE = ("sleep 5\nuntil [ \"$(kubectl get pods -l cnpg.io/cluster=pg-main,cnpg.io/podRole=instance -o jsonpath='{range .items[*]}{.spec.volumes[*].name}{\"\\n\"}{end}' | grep -c ext-timescaledb-oss)\" "
+              "= \"$(kubectl get cluster pg-main -o jsonpath='{.spec.instances}')\" ]; do sleep 2; done      # every pod has the new mount\n" + SETTLE)
+WAIT_PRELOAD = ("sleep 5\nuntil kubectl cnpg psql pg-main -- -d app -Atc \"show shared_preload_libraries\" 2>/dev/null | grep -q timescaledb; do sleep 2; done      # the primary restarts last\n" + SETTLE)
+
+
 def _has_ext(name):
     return lambda s: bool(cl(s, "pg-main") and name in cl(s, "pg-main").get("ext", []) and healthy("pg-main")(s))
 
@@ -34,13 +40,11 @@ POSTGIS_BLOCK = """spec:
       - { name: GDAL_DATA, value: "${image_root}/share/gdal" }   # ${image_root} is where the image is mounted in the pod
       - { name: PROJ_DATA, value: "${image_root}/share/proj" }"""
 
-# A merge patch replaces a list as a whole, so this one names both extensions: the list is the complete set the cluster has.
-TIMESCALE_BLOCK = """spec:
+# Two patches, in this order. A merge patch replaces a list as a whole, so the first names both extensions: the list is the complete set the cluster has.
+# The image volume only reaches a pod when the operator recreates it, and the preload setting is applied to running pods too: set together,
+# a Postgres restart in a pod that has no TimescaleDB mount yet fails ("could not access file timescaledb") and the pod crash-loops.
+TIMESCALE_IMAGE_BLOCK = """spec:
   postgresql:
-    shared_preload_libraries: [timescaledb]         # new: TimescaleDB must be loaded when Postgres starts
-    parameters:
-      timescaledb.telemetry_level: "off"
-      max_locks_per_transaction: "128"
     extensions:
     - name: postgis                                 # unchanged
       image: { reference: "@POSTGIS_IMAGE@" }
@@ -50,6 +54,13 @@ TIMESCALE_BLOCK = """spec:
       - { name: PROJ_DATA, value: "${image_root}/share/proj" }
     - name: timescaledb-oss                         # new
       image: { reference: "@TIMESCALEDB_IMAGE@" }"""
+
+TIMESCALE_PRELOAD_BLOCK = """spec:
+  postgresql:
+    shared_preload_libraries: [timescaledb]         # new: TimescaleDB must be loaded when Postgres starts
+    parameters:
+      timescaledb.telemetry_level: "off"
+      max_locks_per_transaction: "128\""""
 
 
 def _database(extensions):
@@ -118,13 +129,15 @@ def tabs():
                         + PSQL_MAIN + " -c '\\dx' \\\n"
                         "  -c \"select postgis_lib_version() as postgis, round(ST_Distance('SRID=4326;POINT(4.9041 52.3676)'::geography, 'SRID=4326;POINT(5.1214 52.0907)'::geography) / 1000) as amsterdam_utrecht_km\"",
                  "note": "<code>\"applied\": true</code> in the status means the operator ran it. To drop an extension again, set <code>ensure: absent</code> on its line."},
-                {"id": "3.5", "title": "Add TimescaleDB: a library that must be preloaded", "what": "patch Cluster pg-main: second extension and shared_preload_libraries, rolling restart",
+                {"id": "3.5", "title": "Add TimescaleDB: a library that must be preloaded", "what": "patch Cluster pg-main twice: the TimescaleDB image first, then shared_preload_libraries",
                  "done": _has_ext("timescaledb-oss"),
                  "why": "TimescaleDB is the same recipe with one difference: it hooks into Postgres at startup, so it must be listed in "
-                        "<code>shared_preload_libraries</code>. Postgres has to restart for that, and the operator already knows how: another rolling update, "
-                        "replicas first, then the primary. PostGIS is named again: a patch replaces a list as a whole, and the <code>extensions</code> list is the complete set of extensions the cluster has. "
+                        "<code>shared_preload_libraries</code>. That takes <b>two patches, in this order</b>. First the image, which makes the operator recreate the pods with the new mount "
+                        "(PostGIS is named again: a patch replaces a list as a whole, and the <code>extensions</code> list is the complete set the cluster has). "
+                        "Then the preload setting, which only restarts Postgres, replicas first, then the primary. Set together, a restart can hit a pod that has no TimescaleDB mount yet, "
+                        "and that pod crash-loops with <code>could not access file \"timescaledb\"</code>. "
                         "The image is the Apache-2 edition of TimescaleDB (<code>timescaledb-oss</code>).",
-                 "cmd": _patch(TIMESCALE_BLOCK) + "\n\n" + WAIT + "\n\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole\n\n"
+                 "cmd": _patch(TIMESCALE_IMAGE_BLOCK) + "\n\n" + WAIT_IMAGE + "\n\n" + _patch(TIMESCALE_PRELOAD_BLOCK) + "\n\n" + WAIT_PRELOAD + "\n\nkubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole\n\n"
                         + PSQL_MAIN + " -Atc \"show shared_preload_libraries\"",
                  "note": "To update an extension later, change the tag of its image: the same rolling update, and then the <code>version</code> in the <code>Database</code> resource, "
                          "which makes the operator run <code>ALTER EXTENSION ... UPDATE</code>."},
