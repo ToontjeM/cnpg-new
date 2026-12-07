@@ -260,6 +260,7 @@ def build_state():
     poolers_j = g("/apis/postgresql.cnpg.io/v1/poolers")["items"]
     catalogs_j = g("/apis/postgresql.cnpg.io/v1/clusterimagecatalogs")["items"]
     databases_j = g("/apis/postgresql.cnpg.io/v1/databases")["items"]
+    subs_j = g("/apis/postgresql.cnpg.io/v1/subscriptions")["items"]
     stores_j = g("/apis/barmancloud.cnpg.io/v1/objectstores")["items"]
     servers_j = g("/apis/klio.cnpg.io/v1alpha1/servers")["items"]
     pcfg_j = g("/apis/klio.cnpg.io/v1alpha1/pluginconfigurations")["items"]
@@ -391,12 +392,20 @@ def build_state():
     dbext = {}
     for d in databases_j:
         dbext.setdefault(d["spec"]["cluster"]["name"], set()).update(e["name"] for e in d.get("status", {}).get("extensions") or [] if e.get("applied"))
+    # logical replication between clusters: the subscriber (to) pulls from the cluster its externalCluster points at (from)
+    logical = []
+    for sub in subs_j:
+        dest = next((c for c in clusters_j if c["metadata"]["name"] == sub["spec"]["cluster"]["name"] and c["metadata"]["namespace"] == sub["metadata"]["namespace"]), None)
+        ext = next((e for e in (dest or {}).get("spec", {}).get("externalClusters", []) if e["name"] == sub["spec"].get("externalClusterName")), None)
+        host = ((ext or {}).get("connectionParameters") or {}).get("host", "")
+        logical.append({"from": host.split(".")[0].removesuffix("-rw"), "to": sub["spec"]["cluster"]["name"], "name": sub["spec"].get("name", ""),
+                        "applied": bool(sub.get("status", {}).get("applied"))})
     state = {"connected": True, "t": time.time(), "nodes": nodes, "pods": pods, "pvcs": pvcs, "clusters": clusters, "backups": backups,
              "scheduled": sorted(names["sched"]), "poolers": poolers, "servers": servers, "ops": ops,
              "catalog": sorted(names["catalogs"]), "stores": store_chips(stores_j),
              "writer": writer.view(WRITER, time.monotonic()),
              "events": kube_stats.event_rows(events_j, kube_stats.started_at(deploys_j, "cnpg-system", "cnpg-controller-manager")),
-             "leftovers": bool(servers) or bool(names["secrets"] & {"klio-server-tls", "klio-dr-tls", "klio-server-ca"}), "dbext": {k: sorted(v) for k, v in dbext.items()}, "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
+             "leftovers": bool(servers) or bool(names["secrets"] & {"klio-server-tls", "klio-dr-tls", "klio-server-ca"}), "dbext": {k: sorted(v) for k, v in dbext.items()}, "logical": logical, "app": app_target(deploys_j), "storage": dict(STORAGE), "_names": names,
              "ports": {"pg": int(ENV["PG_HOST_PORT"]), "ui": PORT, "rustfs": RUSTFS_PORT},
              "logins": {"s3": [ENV.get("S3_USER", ""), ENV.get("S3_PASSWORD", "")], "app": ["app", content.PG_APP_PASSWORD], "superuser": ["postgres", content.PG_SUPERUSER_PASSWORD]}}
     state["done"] = content.evaluate_done(state)

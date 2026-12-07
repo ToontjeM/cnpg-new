@@ -1,5 +1,6 @@
 """Tabs 6-8: availability, upgrades and Klio. See content.py for the conventions."""
-from content import cl, healthy, has, backup_done, major, PSQL_MAIN, PGIMG, KLIO, CNPG, DOCS, PG_MINOR_TAG, PG_TO_MAJOR, SETTLE
+from content import cl, healthy, has, backup_done, PSQL_MAIN, PGIMG, KLIO, CNPG, DOCS, PG_MINOR_TAG, SETTLE
+from content_major import steps as major_steps
 
 LABELS = "-L cnpg.io/instanceRole"
 RUNNING_PG = "kubectl get pods -l cnpg.io/cluster=pg-main " + LABELS
@@ -114,18 +115,20 @@ kubectl logs deploy/app-writer --tail=3""",
             "id": "upgrade", "nav": "Upgrades", "icon": "applications",
             "eyebrow": "Step 7 · Keeping current",
             "title": "Upgrades: minor, major and the operator itself",
-            "lede": "Three different upgrades, three one-line changes. Minor updates roll through the replicas. Major upgrades run in place with "
-                    "<code>pg_upgrade</code>. The operator upgrades its instances without restarting Postgres.",
+            "lede": "Three different upgrades. Minor updates roll through the replicas, one change in the catalog. A major upgrade builds a new cluster next to the old one, "
+                    "keeps it in step with logical replication, and moves the application when you say so. The operator upgrades its instances without restarting Postgres.",
             "concepts": [
                 {"h": "Minor update", "p": "Change the image in the catalog. Replicas are updated one by one, then the primary is switched over and updated."},
-                {"h": "Major upgrade", "p": "Change <code>major</code> in the cluster. The operator stops the cluster, runs <code>pg_upgrade</code> in a job, "
-                    "and starts it again on the new version. Replicas are recreated from the upgraded primary."},
+                {"h": "Major upgrade", "p": "A new cluster on the new major is created from the old one with <code>import</code>, and fed by logical replication while the application keeps "
+                    "writing to the old one. When you approve, the writes stop, the new cluster catches up, and the application is pointed at it. The old cluster stays as a way back until you remove it."},
+                {"h": "Logical replication", "p": "Row changes are decoded from the WAL and replayed on another cluster, so the two may run different majors. "
+                    "The <code>Publication</code> and <code>Subscription</code> resources set it up. Sequences are not carried over, so the switch copies them."},
                 {"h": "Operator upgrade", "p": "Apply the new release. The instance manager inside every pod is updated in place, "
                     "without restarting Postgres."},
             ],
-            "docs": [("Rolling updates", f"{DOCS}/rolling_update/"), ("In-place major upgrade", f"{DOCS}/postgres_upgrades/")],
+            "docs": [("Rolling updates", f"{DOCS}/rolling_update/"), ("Postgres upgrades", f"{DOCS}/postgres_upgrades/"), ("Logical replication", f"{DOCS}/logical_replication/")],
             "steps": [
-                {"id": "7.1", "title": "Minor update: @PG_FROM_TAG@ to @PG_MINOR_TAG@", "what": "edit the ClusterImageCatalog: the image of one major", "done": lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["image"].startswith((PG_MINOR_TAG, PG_TO_MAJOR))),
+                {"id": "7.1", "title": "Minor update: @PG_FROM_TAG@ to @PG_MINOR_TAG@", "what": "edit the ClusterImageCatalog: the image of one major", "done": lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["image"].startswith(PG_MINOR_TAG)),
                  "why": "Only the catalog changes: <code>major: @PG_FROM_MAJOR@</code> now means @PG_MINOR_TAG@. Every cluster that follows the catalog rolls. "
                         "In the <b>Live cluster</b> panel the image tags flip one pod at a time: replicas first, the primary last.",
                  "cmd": f"""kubectl apply -f - <<'EOF'
@@ -147,9 +150,9 @@ kubectl wait --for=condition=Ready cluster/pg-main --timeout=900s
 kubectl get pods -l cnpg.io/cluster=pg-main -o custom-columns='NAME:.metadata.name,ROLE:.metadata.labels.cnpg\\.io/instanceRole,IMAGE:.spec.containers[0].image'"""},
                 {"id": "7.2", "title": "Before a major upgrade: take the extensions out", "what": "drop the extensions and remove their image volumes from pg-main",
                  "danger": True,
-                 "why": "An extension image is built for <b>one</b> Postgres major (the <code>-18-trixie</code> in its tag), and <code>pg_upgrade</code> needs the extension "
-                        "for the new major too. PostGIS has a @PG_TO_MAJOR@ build, TimescaleDB has none yet, so the next step cannot run with TimescaleDB in place. "
-                        "This step undoes tab 3: drop the table that depends on TimescaleDB, let a <code>Database</code> resource drop both extensions "
+                 "why": "An extension image is built for <b>one</b> Postgres major (the <code>-18-trixie</code> in its tag). The new Postgres @PG_TO_MAJOR@ cluster of the next steps copies the structure "
+                        "of the database, <code>CREATE EXTENSION</code> lines included, so it needs every extension in a @PG_TO_MAJOR@ build. PostGIS has one, TimescaleDB has none yet, "
+                        "so TimescaleDB has to go before the copy. This step undoes tab 3 on the old cluster: drop the table that depends on TimescaleDB, let a <code>Database</code> resource drop both extensions "
                         "(<code>ensure: absent</code>), then remove the extension images from the <code>Cluster</code> (<code>null</code> deletes a field in a merge patch). "
                         "It is a rolling update again. <code>max_locks_per_transaction</code> stays at 128 on purpose: a replica refuses to start with a lower value than its primary has, "
                         "and the primary still runs with 128 until it restarts. If you skipped tab 3, this step changes nothing.",
@@ -178,29 +181,16 @@ sleep 5
 kubectl cnpg psql pg-main -- -d app -c '\\dx'
 kubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole""",
                  "note": "The data of the <code>events</code> table is untouched. After the major upgrade you would add the extensions back with the images of the new major."},
-                {"id": "7.3", "title": "Major upgrade: Postgres @PG_FROM_MAJOR@ to @PG_TO_MAJOR@", "what": "patch imageCatalogRef.major: pg_upgrade in place", "danger": True, "done": major("pg-main", PG_TO_MAJOR),
-                 "why": "One field. The operator takes the cluster offline, runs <code>pg_upgrade</code> in a job (look for the job pod), "
-                        "and restarts it on Postgres @PG_TO_MAJOR@. The data is upgraded in place, then the replicas are cloned from the new primary.",
-                 "cmd": """kubectl cnpg psql pg-main -- -d app -Atc "select 'before: ' || version()"
-
-kubectl patch cluster pg-main --type merge -p '{"spec":{"smartShutdownTimeout":5,"imageCatalogRef":{"major":@PG_TO_MAJOR@}}}'
-
-sleep 10
-kubectl wait --for=condition=Ready cluster/pg-main --timeout=900s
-
-kubectl cnpg psql pg-main -- -d app -Atc "select 'after:  ' || version()"
-kubectl cnpg psql pg-main -- -d app -Atc "select count(*) || ' rows in events, all still there' from events"
-kubectl get pods -l cnpg.io/cluster=pg-main -L cnpg.io/instanceRole""",
-                 "note": "This is an offline upgrade: expect a short outage. The app-writer reconnects by itself. Follow it in the Live cluster panel and the Kubernetes events: the primary stops, the upgrade job runs, then the replicas are cloned. The patch also sets <code>smartShutdownTimeout: 5</code>: by default Postgres waits up to 3 minutes for connected clients (the app-writer and the poolers) to leave before it stops, which looks like a hang; with 5 s a stopping pod with a client connected took 7 s instead of 182 s on a laptop. Measured once on a laptop (2026-12-02, three instances, 100,000 rows): about 2 minutes, of which the upgrade job takes about 1 minute and the replica clones the rest."},
-                {"id": "7.4", "title": "Is the backup chain still healthy?", "what": "kubectl cnpg status, the Continuous Backup section",
-                 "why": "After <code>pg_upgrade</code> the cluster has a new system identifier, so it needs a clean place in the object store. "
-                        "Check that WAL archiving is working, and take a backup of the new version.",
-                 "cmd": """kubectl cnpg status pg-main | sed -n '/Continuous Backup/,/Streaming Replication/p'""",
-                 "note": "See the next step if archiving reports a problem."},
-                {"id": "7.5", "title": "Operator upgrade", "what": "kubectl apply --server-side of the next operator release",
+                *major_steps(),                      # 7.3 to 7.6: content_major.py
+                {"id": "7.7", "title": "Is the backup chain of the new cluster healthy?", "what": "kubectl cnpg status, the Continuous Backup section",
+                 "why": "<code>pg-main-19</code> is a new cluster, so it has a backup chain of its own in the object store, under its own name, started with its first WAL segment. "
+                        "Check that WAL archiving works. Taking a first base backup is the same step as in the Backup tab, with the cluster name changed.",
+                 "cmd": """kubectl cnpg status pg-main-19 | sed -n '/Continuous Backup/,/Streaming Replication/p'""",
+                 "note": "Until a first base backup exists the recoverability window is empty: that is expected on a cluster this young."},
+                {"id": "7.8", "title": "Operator upgrade", "what": "kubectl apply --server-side of the next operator release",
                  "why": "Every pod reports which operator version its instance manager runs. Applying a newer release upgrades the operator, then the "
                         "instance managers in place. Here we re-apply the same release: point the URL at a newer one to upgrade for real.",
-                 "cmd": f"""kubectl get pods -l cnpg.io/cluster=pg-main -o custom-columns='NAME:.metadata.name,OPERATOR:.metadata.annotations.cnpg\\.io/operatorVersion,ROLE:.metadata.labels.cnpg\\.io/instanceRole'
+                 "cmd": f"""kubectl get pods -l cnpg.io/cluster=pg-main-19 -o custom-columns='NAME:.metadata.name,OPERATOR:.metadata.annotations.cnpg\\.io/operatorVersion,ROLE:.metadata.labels.cnpg\\.io/instanceRole'
 
 kubectl apply --server-side -f \\
   https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v{CNPG}/cnpg-{CNPG}.yaml

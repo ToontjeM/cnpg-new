@@ -2,7 +2,7 @@
    redrawn from /api/state every ~1.2 s. Pods are keyed SVG groups that slide and fade, arrows are only replaced when they change,
    so CSS animations never restart. */
 const Live = (() => {
-  const COAL = "#28495a", SLATE = "#567f8d", MIST = "#a8c2ca", FROST = "#e8f2f5", GOLD = "#e7c568", GOLD_D = "#b8921f", CORAL = "#e96f4c", GREEN = "#05825f", TEAL = "#1d9a9a", BLUE = "#2f7fd0", WARM = "#fbf3e1", PINK = "#fbeeea";
+  const COAL = "#28495a", SLATE = "#567f8d", MIST = "#a8c2ca", FROST = "#e8f2f5", GOLD = "#e7c568", GOLD_D = "#b8921f", CORAL = "#e96f4c", GREEN = "#05825f", TEAL = "#1d9a9a", BLUE = "#2f7fd0", VIOLET = "#7b4fc4", WARM = "#fbf3e1", PINK = "#fbeeea";
   const NS = "http://www.w3.org/2000/svg", W = 760, BAND = 372;
   let chip, evs, root, head, ctrl, ctrlPods, svg, bks, legend, gStatic, gArrows, gPods;
   const prev = { role: {}, lsn: {}, busy: {}, sig: {} }, pods = {}, podEls = new Map();
@@ -20,7 +20,7 @@ const Live = (() => {
     ctrl = h("div", { class: "ctrl" }, h("span", { class: "nl" }, "Platform"), ctrlPods);
     svg = svgEl("svg", { viewBox: `0 0 ${W} ${BAND}`, class: "graph", role: "img", "aria-label": "Live graph of the PostgreSQL clusters" });
     const d = svgEl("defs");
-    d.innerHTML = [COAL, SLATE, GOLD, CORAL, GREEN, TEAL, BLUE, GOLD_D].map((c) => `<marker id="ah-${c.slice(1)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join("");
+    d.innerHTML = [COAL, SLATE, GOLD, CORAL, GREEN, TEAL, BLUE, VIOLET, GOLD_D].map((c) => `<marker id="ah-${c.slice(1)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join("");
     svg.append(d);
     gStatic = svgEl("g"); gArrows = svgEl("g"); gPods = svgEl("g");
     svg.append(gStatic, gArrows, gPods);
@@ -28,7 +28,7 @@ const Live = (() => {
     legend = h("div", { class: "legendrow", html:
       `<span><i style="border-color:${BLUE}"></i>replication</span><span><i style="border-color:#b8921f"></i>WAL archive</span>` +
       `<span><i style="border-color:${CORAL}"></i>base backup</span><span><i style="border-color:${TEAL}"></i>Klio stream / tier 2</span>` +
-      `<span><i style="border-color:${GREEN}"></i>application writes</span>` +
+      `<span><i style="border-color:${GREEN}"></i>application writes</span><span><i style="border-color:${VIOLET}"></i>logical replication</span>` +
       `<span class="lnote">gold arrow: WAL archived per segment (Barman). Teal arrow: WAL streamed continuously (Klio).</span>` });
     evs = h("div", { class: "evs" });
     root.append(head, h("div", { class: "lbody" }, ctrl, svg, h("div", { class: "lsec" }, "Backups"), bks, legend, h("div", { class: "lsec" }, "Kubernetes events"), evs));
@@ -165,8 +165,11 @@ const Live = (() => {
     reps.forEach((r) => { if (idx[r.name] != null) A.push(arrow(`M${roC} ${y0 + 28} L${cxOf(idx[r.name])} ${py - 1}`, SLATE, false, 1.3)); });
     // the writer and the pooler in front of the services (only the main cluster has them). The writer's arrow follows the host it
     // really connects to: through the pooler, or around it straight to -rw
-    const app = st.pods.find((p) => p.kind === "app" && p.ready && c.name === "pg-main");
-    const pooler = st.poolers.find((x) => x.cluster === c.name), poolPods = pooler ? st.pods.filter((p) => p.kind === "pooler" && p.pooler === pooler.name && p.ns === pooler.ns && p.ready) : [];
+    const pooler = st.poolers.find((x) => x.cluster === c.name);
+    const host = st.app && st.app.host;
+    const mine = host ? host === c.name + "-rw" || (!!pooler && host === pooler.name) : c.name === "pg-main";   // no host known: the old rule
+    const app = st.pods.find((p) => p.kind === "app" && p.ready && mine);
+    const poolPods = pooler ? st.pods.filter((p) => p.kind === "pooler" && p.pooler === pooler.name && p.ns === pooler.ns && p.ready) : [];
     const viaPool = !!(app && pooler && st.app && st.app.host === pooler.name);
     if (pooler) {
       S.push(pill(140, y0 + 4, 128, pooler.name + ` ${poolPods.length}/${pooler.instances} ready`, poolPods.length > 0, TEAL));
@@ -334,6 +337,15 @@ const Live = (() => {
     svg.setAttribute("viewBox", `0 0 ${W} ${Math.max(1, cl.length) * BAND}`);
     if (!cl.length) S.push(`<text x="${W / 2}" y="90" text-anchor="middle" font-size="14" fill="${SLATE}">${st.ops.cnpg ? "No PostgreSQL cluster yet. Deploy one in the Cluster tab." : "Install the operator to begin."}</text>`);
     cl.forEach((c, i) => drawCluster(c, i, st, S, A, wanted));
+    for (const l of st.logical || []) {
+      const a = cl.findIndex((c) => c.name === l.from), b = cl.findIndex((c) => c.name === l.to);
+      if (a < 0 || b < 0) continue;
+      const ya = a * BAND + 8, yb = b * BAND + 8, x = 190, down = b > a;
+      const y1 = down ? ya + 266 : ya + 42, y2 = down ? yb + 42 : yb + 266;
+      A.push(arrow(`M${x} ${y1} L${x} ${y2}`, VIOLET, l.applied, 2.6, l.applied ? null : "5 4"));
+      S.push(`<text x="${x + 12}" y="${(y1 + y2) / 2 - 2}" font-size="11" font-weight="600" fill="${VIOLET}">logical replication${l.applied ? "" : " (starting)"}</text>` +
+        `<text x="${x + 12}" y="${(y1 + y2) / 2 + 12}" font-size="10" fill="${SLATE}">${esc(l.from)} to ${esc(l.to)}: row changes, across Postgres majors</text>`);
+    }
     for (const id in pods) if (!wanted.has(id)) { const g = pods[id]; delete pods[id]; g.style.opacity = 0; setTimeout(() => g.remove(), 600); }
     const sset = (el, key, html) => { if (prev.sig[key] !== html) { prev.sig[key] = html; el.innerHTML = html; } };
     sset(gStatic, "s", S.join("")); sset(gArrows, "a", A.join(""));

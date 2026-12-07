@@ -23,7 +23,7 @@ open http://localhost:8090
 | 04 Backup | WAL archive plus base backups in S3 | `ObjectStore`, `Backup`, `ScheduledBackup`, recoverability window |
 | 05 Recovery | Restore and time travel | `bootstrap.recovery`, `recoveryTarget.targetTime` |
 | 06 Availability | Break it and watch it heal | failover (pod and volume deleted), switchover, rolling restart, fencing, hibernation |
-| 07 Upgrades | Three kinds of upgrade | minor update via the catalog, in-place major upgrade 18 to 19 (after taking the extensions out: extension images are built per major), operator upgrade |
+| 07 Upgrades | Three kinds of upgrade | minor update via the catalog, blue/green major upgrade 18 to 19 (after taking the extensions out: extension images are built per major): a new cluster, logical replication between the two, and a cutover you approve, operator upgrade |
 | 08 Klio | A backup server instead of a bucket | Klio operator, mTLS, shared server on a reserved node, dedup growth, PITR, RPO comparison against Barman, Tier 2 recovery with a DR server |
 
 The tab and step order follows the numbered scripts of that earlier demo (historical: the folder it lived in could not be found, so the mapping below cannot be checked against the scripts): install (01-05), status and data (06-07), backup (08-09), restore and PITR (12, 16-19), failover and scale (13-15), fencing and hibernation (30-33), upgrades (10-11, 41). Where a better way to show the same thing existed, it was used instead:
@@ -37,7 +37,7 @@ The tab and step order follows the numbered scripts of that earlier demo (histor
 | `13`-`15`, `30`-`33` | tabs 02 and 06 |
 | `10`, `11`, `41` | tab 07 |
 | (new, no original script) | tab 03: extensions as image volumes |
-| `20`-`24` (13 to 14 via import), EPAS, `dashboard_install.sh`, Grafana and Loki | not rebuilt. The in-place major upgrade replaces the import path. EPAS needs EDB image pull credentials. Metrics are shown from the exporter in step 2.9 |
+| `20`-`24` (13 to 14 via import), EPAS, `dashboard_install.sh`, Grafana and Loki | not rebuilt. The blue/green major upgrade (import plus logical replication) replaces the import path. EPAS needs EDB image pull credentials. Metrics are shown from the exporter in step 2.9 |
 | the separate `../klio` scripts | tab 08, with the interesting parts of its acts 1 to 7 as steps |
 
 ## Architecture
@@ -97,7 +97,7 @@ Works natively on Apple Silicon and x86. No EDB subscription token is needed: th
 5. **Backup** (5 min): WAL archive, a backup (the red line in the panel), the bucket layout, the recovery window.
 6. **Recovery** (8 min): restore into a new cluster, then the PITR story: two orders, a `DELETE` without `WHERE`, travel back.
 7. **Availability** (8 min): kill the primary and its volume while the writer runs. Switchover, rolling restart, fence a replica, hibernate and wake.
-8. **Upgrades** (8 min): minor update (tags flip one pod at a time), take the extensions out, then 18 to 19 in place.
+8. **Upgrades** (8 min): minor update (tags flip one pod at a time), take the extensions out, then build a 19 cluster next to the 18 one, keep it in step with logical replication (violet line in the Live cluster), move the application on approval, and tear down the 18 cluster.
 9. **Klio** (15 min, optional): install, certificates, server on the reserved node, two identical clusters, dedup growth, RPO comparison, Tier 2 recovery. Say that Klio is **experimental**.
 
 Some steps are destructive on purpose and marked in red. Use **Reset the demo** on the Intro tab to start over (about 2 minutes), or `./99-deprovision.sh && ./00-provision.sh`.
