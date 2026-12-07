@@ -144,7 +144,9 @@ PROBE_SQL = """SELECT json_build_object(
           'lag', pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn),
           'rlag', (extract(epoch from replay_lag) * 1000)::int)), '[]'::json) FROM pg_stat_replication),
  'arch', (SELECT json_build_object('last', last_archived_wal, 'ok', archived_count, 'failed', failed_count) FROM pg_stat_archiver),
- 'rows', (SELECT coalesce(sum(n_live_tup), 0) FROM pg_stat_user_tables))"""
+ 'rows', (SELECT coalesce(sum(CASE WHEN n_live_tup < 1000000   -- small table: count it, the statistic lags behind (a fresh logical replica reports a fraction)
+          THEN (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', schemaname, relname), false, true, '')))[1]::text::bigint
+          ELSE n_live_tup END), 0) FROM pg_stat_user_tables))"""
 
 
 def hold_lag_peaks(ns, cluster, d):

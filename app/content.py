@@ -113,7 +113,7 @@ REQS = {
     "main4":     (lambda s: bool(cl(s, "pg-main") and cl(s, "pg-main")["instances"] >= 4),
                   lambda s: ("<code>pg-main</code> already has just %d instances: scale out first, then back down" % cl(s, "pg-main")["instances"]
                              if cl(s, "pg-main") else "the cluster <code>pg-main</code> has not been deployed yet", "2.6"), "2.6"),
-    "data":      (lambda s: bool(cl(s, "pg-main") and (cl(s, "pg-main")["rows"] or 0) > 1000),
+    "data":      (lambda s: bool(cl(s, "pg-main") and (cl(s, "pg-main")["rows"] or 0) > 0),
                   "the <code>events</code> table holds no data yet: the upgrade is meant to show that data survives it", "2.4"),
     "main19":    (healthy("pg-main-19"), lambda s: _not_healthy(s, "pg-main-19", "7.3"), None),
     "repl":      (lambda s: any(x["to"] == "pg-main-19" and x["applied"] for x in s.get("logical", [])), "the logical replication to <code>pg-main-19</code> is not running", "7.4"),
