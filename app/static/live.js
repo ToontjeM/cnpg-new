@@ -92,11 +92,14 @@ const Live = (() => {
     return { fill: FROST, stroke: MIST, tx: COAL, tag: "REPLICA" };
   }
 
+  /* The image tag cut after the PostgreSQL version: 18.7-standard-trixie -> 18.7, 19beta1-minimal-bookworm -> 19beta1. Anything else stays as it is. */
+  const shortTag = (t) => ((t || "").match(/^\d+(?:\.\d+)*(?:(?:alpha|beta|rc)\d+)?/) || [t])[0];
+
   function podHtml(p, c, w, ht) {
     const s = podStyle(p, c), sub = s.sub || SLATE, lines = [];
     if (p.kind === "job") lines.push(p.phase === "Succeeded" ? "completed" : p.status || p.phase);
     else {
-      lines.push(`PostgreSQL ${p.image}`);
+      lines.push(`PostgreSQL ${shortTag(p.image)}`);
       const r = c && p.role === "replica" ? (c.repl || []).find((x) => x.app === p.name) : null;
       if (p.ready && r) lines.push(`${r.sync || "async"} · lag ${r.lag >= 1048576 ? (r.lag / 1048576).toFixed(1) + " MiB" : r.lag >= 1024 ? Math.round(r.lag / 1024) + " KiB" : r.lag > 0 ? (r.lag | 0) + " B" : r.rlag ? r.rlag + " ms" : "0 B"}`);
       else if (p.ready && p.role === "primary" && c && c.wal) lines.push(`LSN ${c.wal}`);
