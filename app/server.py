@@ -12,6 +12,7 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -425,12 +426,28 @@ FORWARDS = {   # the only port-forwards the page may ask for: a fixed command ea
 FORWARD_PROCS = {}
 
 
+def port_in_use(port):
+    """True if something already accepts connections on localhost:port, on IPv4 or IPv6 (a Docker container or another demo, for instance).
+    kubectl can still bind 127.0.0.1 next to a wildcard listener, and then the browser reaches the other process instead of the forward."""
+    for fam, addr in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            with socket.socket(fam, socket.SOCK_STREAM) as s:
+                s.settimeout(0.5)
+                if s.connect_ex((addr, port)) == 0:
+                    return True
+        except OSError:
+            pass
+    return False
+
+
 def forward(name):
     """Start (or find) the port-forward `name` and say where it listens: ({"url"}, None) or (None, why not). Bound to 127.0.0.1 only."""
     if name not in FORWARDS:
         return None, "unknown forward"
     p = FORWARD_PROCS.get(name)
     if not p or p.poll() is not None:
+        if port_in_use(RUSTFS_PORT):
+            return None, f"port {RUSTFS_PORT} on localhost is already in use by another process (another demo or a container?). Stop it, or set RUSTFS_CONSOLE_PORT to a free port"
         p = subprocess.Popen(FORWARDS[name](RUSTFS_PORT), env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=DEMO)
         FORWARD_PROCS[name] = p
         time.sleep(1.5)                      # a busy port or a missing service ends the process at once
