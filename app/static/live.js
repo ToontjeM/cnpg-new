@@ -144,7 +144,9 @@ const Live = (() => {
     const y0 = ci * BAND + 8;
     const members = st.pods.filter((p) => p.cluster === c.name && p.ns === c.ns && (p.kind === "pg" || p.kind === "job") && (p.kind !== "job" || showJob(p, st, c)));
     members.sort((a, b) => (a.kind === "job") - (b.kind === "job") || a.name.localeCompare(b.name));
-    const items = c.hibernated && !members.length ? st.pvcs.filter((v) => v.cluster === c.name).map((v) => ({ ghost: v })) : members.slice(0, 6);
+    /* Hibernating: a pod that is gone leaves its volume behind as a dashed card, also while the other pods are still shutting down. */
+    const ghosts = c.hibernated ? st.pvcs.filter((v) => v.cluster === c.name && v.ns === c.ns && !members.some((p) => p.name === v.name)).map((v) => ({ ghost: v })) : [];
+    const items = [...members, ...ghosts].slice(0, 6);
     const n = Math.max(items.length, 1), cx0 = 10, cw = 540, gap = 12, ph = 120, py = y0 + 96;
     const pw = Math.min(170, (cw - 24 - (n - 1) * gap) / n);
     const sx = cx0 + 12 + (cw - 24 - (n * pw + (n - 1) * gap)) / 2;
@@ -153,7 +155,7 @@ const Live = (() => {
     const col = c.hibernated ? SLATE : healthy ? GREEN : /fail|error/i.test(c.phase + c.reason) ? CORAL : GOLD_D;
     S.push(`<rect x="${cx0}" y="${y0 + 44}" width="${cw}" height="${ph + 100}" rx="12" fill="none" stroke="${MIST}" stroke-dasharray="6 5"/>
       <text x="${cx0 + 14}" y="${y0 + 63}" font-size="10" font-weight="700" letter-spacing=".12em" fill="${SLATE}">CLUSTER ${esc(c.name.toUpperCase())}${c.bootstrap === "recovery" ? " · RECOVERED" : ""}</text>
-      <text x="${cx0 + cw - 14}" y="${y0 + 63}" text-anchor="end" font-size="11" font-weight="500" fill="${col}">${esc(c.hibernated ? "hibernated" : c.phase || "creating…")}${c.target && c.primary && c.target !== c.primary ? ` · switching to ${esc(c.target)}` : ""}</text>`);
+      <text x="${cx0 + cw - 14}" y="${y0 + 63}" text-anchor="end" font-size="11" font-weight="500" fill="${col}">${esc(c.hibernated ? (members.length ? `hibernating · ${members.length} pod${members.length > 1 ? "s" : ""} stopping` : "hibernated") : c.phase || "creating…")}${c.target && c.primary && c.target !== c.primary ? ` · switching to ${esc(c.target)}` : ""}</text>`);
     // services
     const real = members.filter((p) => p.kind === "pg"), idx = {};
     items.forEach((p, i) => { if (p.name) idx[p.name] = i; });
