@@ -128,15 +128,14 @@ const Live = (() => {
   }
 
   /* What the app-writer reports about its own writes (step 2.5 prints it; the server sends `writer`, or null when the line is missing or stale).
-     Two short lines inside the cluster frame, left of the service arrows. "down" is shown as "no writes for N s", never as "lost":
+     One short line inside the cluster frame, left of the service arrows. "down" is shown as "no writes for N s", never as "lost":
      acknowledged writes are not lost, a timed-out insert may even have committed. Details are in the tooltip. */
   function writerText(w, y) {
     if (!w) return "";
     const down = w.state === "down";
     const tip = `since the writer pod started: ${w.ok} writes, ${w.failed} failed attempts, longest outage ${w.max} s. A failed attempt is not a lost write: an insert that timed out may still have committed.`;
     return `<g><title>${esc(tip)}</title>` +
-      `<text x="14" y="${y}" font-size="10" font-weight="600" fill="${down ? CORAL : GREEN}">writer · ${down ? `no writes for ${Math.round(w.down)} s` : "writing"}</text>` +
-      (w.gap > 0 ? `<text x="14" y="${y + 12}" font-size="10" fill="${SLATE}">last outage ${w.gap} s</text>` : "") + `</g>`;
+      `<text x="14" y="${y}" font-size="10" font-weight="600" fill="${down ? CORAL : GREEN}">writer · ${down ? `no writes for ${Math.round(w.down)} s` : "writing"}</text></g>`;
   }
 
   /* ── one cluster band ── */
